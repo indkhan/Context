@@ -1,13 +1,13 @@
 import Link from "next/link";
-import { DeployButton } from "./deploy-button";
 import { GroqIcon } from "./icons";
+import { SignedIn, SignedOut, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
 
 export const Header = () => {
   return (
-    <div className="fixed right-0 left-0 w-full top-0 bg-white dark:bg-zinc-950">
+    <div className="fixed right-0 left-0 w-full top-0 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-sm z-50">
       <div className="flex justify-between items-center p-4">
         <div className="flex flex-row items-center gap-2 shrink-0 ">
-          <span className="jsx-e3e12cc6f9ad5a71 flex flex-row items-center gap-2 home-links">
+          <span className="flex flex-row items-center gap-2 home-links">
             <Link
               className="text-zinc-800 dark:text-zinc-100 -translate-y-[.5px]"
               rel="noopener"
@@ -30,7 +30,7 @@ export const Header = () => {
                 />
               </svg>
             </Link>
-            <div className="jsx-e3e12cc6f9ad5a71 w-4 text-lg text-center text-zinc-300 dark:text-zinc-600">
+            <div className="w-4 text-lg text-center text-zinc-300 dark:text-zinc-600">
               <svg
                 data-testid="geist-icon"
                 height={16}
@@ -47,15 +47,31 @@ export const Header = () => {
                 />
               </svg>
             </div>
-            <div className="jsx-e3e12cc6f9ad5a71 flex flex-row items-center gap-4">
+            <div className="flex flex-row items-center gap-4">
               <Link className="flex flex-row items-end gap-2" target="_blank" href="https://groq.com">
                 <GroqIcon size={32} />
               </Link>
             </div>
           </span>
         </div>
-        <div className="flex flex-row items-center gap-2 shrink-0">
-          <DeployButton />
+        <div className="flex flex-row items-center gap-4 shrink-0">
+          <SignedOut>
+            <div className="flex gap-2">
+              <SignInButton mode="modal">
+                <button className="text-sm font-medium px-4 py-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-md transition-colors">
+                  Sign In
+                </button>
+              </SignInButton>
+              <SignUpButton mode="modal">
+                <button className="text-sm font-medium px-4 py-2 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-md hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors">
+                  Sign Up
+                </button>
+              </SignUpButton>
+            </div>
+          </SignedOut>
+          <SignedIn>
+            <UserButton afterSignOutUrl="/" />
+          </SignedIn>
         </div>
       </div>
     </div>

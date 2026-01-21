@@ -9,7 +9,10 @@ import { Messages } from "./messages";
 import { Header } from "./header";
 import { toast } from "sonner";
 
+import { useUser } from "@clerk/nextjs";
+
 export default function Chat() {
+  const { isSignedIn } = useUser();
   const [input, setInput] = useState("");
   const [selectedModel, setSelectedModel] = useState<modelID>(defaultModel);
   const { sendMessage, messages, status, stop } = useChat({
@@ -25,6 +28,19 @@ export default function Chat() {
 
   const isLoading = status === "streaming" || status === "submitted";
 
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isSignedIn) {
+      toast.error("Please sign in to chat", {
+        position: "top-center",
+        richColors: true,
+      });
+      return;
+    }
+    sendMessage({ text: input }, { body: { selectedModel } });
+    setInput("");
+  };
+
   return (
     <div className="h-dvh flex flex-col justify-center w-full stretch">
       <Header />
@@ -36,11 +52,7 @@ export default function Chat() {
         <Messages messages={messages} isLoading={isLoading} status={status} />
       )}
       <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          sendMessage({ text: input }, { body: { selectedModel } });
-          setInput("");
-        }}
+        onSubmit={handleFormSubmit}
         className="pb-8 bg-white dark:bg-black w-full max-w-xl mx-auto px-4 sm:px-0"
       >
         <Textarea
