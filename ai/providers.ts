@@ -6,11 +6,24 @@ import {
 } from "ai";
 
 const languageModels = {
-  "kimi-k2": groq("moonshotai/kimi-k2-instruct"),
+  "kimi-k2": groq("moonshotai/kimi-k2-instruct-0905"),
+  "qwen3-32b": wrapLanguageModel({
+    middleware: extractReasoningMiddleware({
+      tagName: "think",
+    }),
+    model: groq("qwen/qwen3-32b"),
+  }),
+  "gpt-oss-120b": wrapLanguageModel({
+    middleware: extractReasoningMiddleware({
+      tagName: "think",
+    }),
+    model: groq("openai/gpt-oss-120b"),
+  }),
   "meta-llama/llama-4-scout-17b-16e-instruct": groq(
     "meta-llama/llama-4-scout-17b-16e-instruct",
   ),
-  "llama-3.1-8b-instant": groq("llama-3.1-8b-instant"),
+  
+ 
   "deepseek-r1-distill-llama-70b": wrapLanguageModel({
     middleware: extractReasoningMiddleware({
       tagName: "think",
