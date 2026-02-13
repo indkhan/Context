@@ -1,9 +1,29 @@
-import { prisma } from "@/lib/prisma";
-import type { Chat, Profile, User } from "@prisma/client";
-import { auth, currentUser } from "@clerk/nextjs/server";
 import { defaultModel } from "@/ai/providers";
+import { prisma } from "@/lib/prisma";
+import { auth, currentUser } from "@clerk/nextjs/server";
 
-export type AppUser = User;
+type AppUser = {
+  id: string;
+  clerkUserId: string;
+  email: string | null;
+  name: string | null;
+  imageUrl: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+type ProfileRecord = {
+  id: string;
+  userId: string;
+  defaultModel: string;
+  defaultTheme: "system" | "light" | "dark";
+  defaultSystemPrompt: string | null;
+  encryptedApiKey: string | null;
+  apiKeyLast4: string | null;
+  apiKeyProvider: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
 
 export async function getOrCreateUserFromClerk(): Promise<AppUser | null> {
   const { userId: clerkUserId } = await auth();
@@ -43,10 +63,7 @@ export async function requireAppUser(): Promise<AppUser> {
   return user;
 }
 
-export async function requireOwnedChat(
-  userId: string,
-  chatId: string,
-): Promise<Chat> {
+export async function requireOwnedChat(userId: string, chatId: string) {
   const chat = await prisma.chat.findFirst({
     where: { id: chatId, userId },
   });
@@ -58,7 +75,9 @@ export async function requireOwnedChat(
   return chat;
 }
 
-export async function getOrCreateProfile(userId: string): Promise<Profile> {
+export async function getOrCreateProfile(
+  userId: string,
+): Promise<ProfileRecord> {
   return prisma.profile.upsert({
     where: { userId },
     create: {

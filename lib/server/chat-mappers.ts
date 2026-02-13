@@ -1,8 +1,23 @@
-import type { Chat, Message } from "@prisma/client";
 import type { ChatDetail, ChatListItem } from "@/lib/types/chat";
 import { toUIMessage } from "@/lib/server/message-utils";
 
-export function toChatListItem(chat: Chat): ChatListItem {
+type ChatRow = {
+  id: string;
+  title: string | null;
+  selectedModel: string;
+  archived: boolean;
+  updatedAt: Date;
+  createdAt: Date;
+};
+
+type MessageRow = {
+  id: string;
+  uiMessageId: string | null;
+  role: string;
+  parts: unknown;
+};
+
+export function toChatListItem(chat: ChatRow): ChatListItem {
   return {
     id: chat.id,
     title: chat.title,
@@ -13,7 +28,7 @@ export function toChatListItem(chat: Chat): ChatListItem {
   };
 }
 
-export function toChatDetail(chat: Chat & { messages: Message[] }): ChatDetail {
+export function toChatDetail(chat: ChatRow & { messages: MessageRow[] }): ChatDetail {
   return {
     ...toChatListItem(chat),
     messages: chat.messages.map((message) =>

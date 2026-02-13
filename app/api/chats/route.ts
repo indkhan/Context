@@ -3,7 +3,6 @@ import { prisma } from "@/lib/prisma";
 import { getOrCreateProfile, getOrCreateUserFromClerk } from "@/lib/server/auth-user";
 import { toChatListItem } from "@/lib/server/chat-mappers";
 import { createChatRequestSchema } from "@/lib/server/validators";
-import type { Chat } from "@prisma/client";
 import { z } from "zod";
 
 export async function GET() {
@@ -12,14 +11,17 @@ export async function GET() {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const chats: Chat[] = await prisma.chat.findMany({
+  const chats = await prisma.chat.findMany({
     where: { userId: appUser.id },
     orderBy: { updatedAt: "desc" },
   });
 
+  const isActiveChat = (chat: { archived: boolean }) => !chat.archived;
+  const isArchivedChat = (chat: { archived: boolean }) => chat.archived;
+
   return Response.json({
-    active: chats.filter((chat) => !chat.archived).map(toChatListItem),
-    archived: chats.filter((chat) => chat.archived).map(toChatListItem),
+    active: chats.filter(isActiveChat).map(toChatListItem),
+    archived: chats.filter(isArchivedChat).map(toChatListItem),
   });
 }
 

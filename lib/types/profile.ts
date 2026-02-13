@@ -1,5 +1,6 @@
-import type { ThemePreference } from "@prisma/client";
 import type { modelID } from "@/ai/providers";
+
+type ThemePreference = "system" | "light" | "dark";
 
 export type ProfileSettingsResponse = {
   defaultModel: modelID;

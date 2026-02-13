@@ -1,5 +1,6 @@
-import type { MessageRole, Prisma } from "@prisma/client";
 import type { UIMessage } from "ai";
+
+type MessageRole = "assistant" | "user" | "system" | "tool";
 
 export function toMessageRole(role: string): MessageRole {
   switch (role) {
@@ -34,15 +35,15 @@ export function extractContentText(message: UIMessage): string {
     .trim();
 }
 
-export function serializeParts(message: UIMessage): Prisma.InputJsonValue {
-  return (message.parts ?? []) as Prisma.InputJsonValue;
+export function serializeParts(message: UIMessage): unknown {
+  return (message.parts ?? []) as unknown;
 }
 
 type StoredMessage = {
   id: string;
   uiMessageId: string | null;
   role: MessageRole;
-  parts: Prisma.JsonValue;
+  parts: unknown;
 };
 
 export function toUIMessage(message: StoredMessage): UIMessage {
