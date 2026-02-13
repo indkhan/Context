@@ -69,7 +69,7 @@ export function ProfileSettingsForm({ initialProfile }: ProfileSettingsFormProps
       const nextProfile = data as ProfileSettingsResponse;
       setProfileState(nextProfile);
       setApiKey("");
-      setTheme(defaultTheme);
+      setTheme(nextProfile.defaultTheme);
       toast.success("Profile settings saved.");
     } catch (error) {
       console.error(error);

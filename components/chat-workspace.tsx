@@ -3,7 +3,7 @@
 import type { modelID } from "@/ai/providers";
 import { useChat } from "@ai-sdk/react";
 import type { UIMessage } from "ai";
-import { CircleUserRound, Menu } from "lucide-react";
+import { Menu, Settings } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
@@ -245,7 +245,7 @@ export default function ChatWorkspace({
               aria-label="Open profile settings"
               title="Profile settings"
             >
-              <CircleUserRound className="size-4" />
+              <Settings className="size-4" />
             </Link>
             <UserButton afterSignOutUrl="/" />
           </div>

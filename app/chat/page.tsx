@@ -18,6 +18,15 @@ export default async function ChatLandingPage() {
     redirect(`/chat/${latestChat.id}`);
   }
 
+  const latestAnyChat = await prisma.chat.findFirst({
+    where: { userId: appUser.id },
+    orderBy: { updatedAt: "desc" },
+  });
+
+  if (latestAnyChat) {
+    redirect(`/chat/${latestAnyChat.id}`);
+  }
+
   const profile = await getOrCreateProfile(appUser.id);
 
   const chat = await prisma.chat.create({
