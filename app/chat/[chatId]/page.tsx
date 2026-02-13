@@ -5,6 +5,7 @@ import { getOrCreateUserFromClerk } from "@/lib/server/auth-user";
 import { toChatListItem } from "@/lib/server/chat-mappers";
 import { toUIMessage } from "@/lib/server/message-utils";
 import type { ChatListItem } from "@/lib/types/chat";
+import type { Chat, Message } from "@prisma/client";
 import { notFound, redirect } from "next/navigation";
 
 type ChatPageProps = {
@@ -19,7 +20,8 @@ export default async function ChatPage({ params }: ChatPageProps) {
 
   const { chatId } = await params;
 
-  const [chat, chats] = await Promise.all([
+  const [chat, chats]: [(Chat & { messages: Message[] }) | null, Chat[]] =
+    await Promise.all([
     prisma.chat.findFirst({
       where: { id: chatId, userId: appUser.id },
       include: {
@@ -32,7 +34,7 @@ export default async function ChatPage({ params }: ChatPageProps) {
       where: { userId: appUser.id },
       orderBy: { updatedAt: "desc" },
     }),
-  ]);
+    ]);
 
   if (!chat) {
     notFound();
