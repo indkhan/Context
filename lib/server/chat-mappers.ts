@@ -13,7 +13,7 @@ type ChatRow = {
 type MessageRow = {
   id: string;
   uiMessageId: string | null;
-  role: string;
+  role: "assistant" | "user" | "system" | "tool";
   parts: unknown;
 };
 

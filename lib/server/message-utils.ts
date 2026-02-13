@@ -36,7 +36,7 @@ export function extractContentText(message: UIMessage): string {
 }
 
 export function serializeParts(message: UIMessage): unknown {
-  return (message.parts ?? []) as unknown;
+  return message.parts ?? [];
 }
 
 type StoredMessage = {

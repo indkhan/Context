@@ -36,7 +36,7 @@ export async function POST(req: Request) {
         where: { uiMessageId: latestUserMessage.id },
         update: {
           role: toMessageRole(latestUserMessage.role),
-          parts: serializeParts(latestUserMessage),
+          parts: serializeParts(latestUserMessage) as never,
           contentText: extractContentText(latestUserMessage),
           chatId: chat.id,
           updatedAt: new Date(),
@@ -45,7 +45,7 @@ export async function POST(req: Request) {
           uiMessageId: latestUserMessage.id,
           chatId: chat.id,
           role: toMessageRole(latestUserMessage.role),
-          parts: serializeParts(latestUserMessage),
+          parts: serializeParts(latestUserMessage) as never,
           contentText: extractContentText(latestUserMessage),
         },
       });
@@ -102,7 +102,7 @@ export async function POST(req: Request) {
           update: {
             chatId: chat.id,
             role: toMessageRole(responseMessage.role),
-            parts: serializeParts(responseMessage),
+            parts: serializeParts(responseMessage) as never,
             contentText: extractContentText(responseMessage),
             updatedAt: new Date(),
           },
@@ -110,7 +110,7 @@ export async function POST(req: Request) {
             uiMessageId: responseMessage.id,
             chatId: chat.id,
             role: toMessageRole(responseMessage.role),
-            parts: serializeParts(responseMessage),
+            parts: serializeParts(responseMessage) as never,
             contentText: extractContentText(responseMessage),
           },
         });
