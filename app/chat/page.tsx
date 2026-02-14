@@ -1,9 +1,6 @@
 import { defaultModel, modelID } from "@/ai/providers";
-import ChatWorkspace from "@/components/chat-workspace";
-import { prisma } from "@/lib/prisma";
+import { ChatConversation } from "@/components/chat-conversation";
 import { getOrCreateProfile, getOrCreateUserFromClerk } from "@/lib/server/auth-user";
-import { toChatListItem } from "@/lib/server/chat-mappers";
-import type { ChatListItem } from "@/lib/types/chat";
 import { redirect } from "next/navigation";
 
 export default async function ChatLandingPage() {
@@ -12,32 +9,13 @@ export default async function ChatLandingPage() {
     redirect("/");
   }
 
-  const [profile, chats] = await Promise.all([
-    getOrCreateProfile(appUser.id),
-    prisma.chat.findMany({
-      where: { userId: appUser.id },
-      orderBy: { updatedAt: "desc" },
-    }),
-  ]);
-
-  const isActiveChat = (item: { archived: boolean }) => !item.archived;
-  const isArchivedChat = (item: { archived: boolean }) => item.archived;
-
-  const activeChats: ChatListItem[] = chats
-    .filter(isActiveChat)
-    .map(toChatListItem);
-
-  const archivedChats: ChatListItem[] = chats
-    .filter(isArchivedChat)
-    .map(toChatListItem);
+  const profile = await getOrCreateProfile(appUser.id);
 
   return (
-    <ChatWorkspace
+    <ChatConversation
       chatId={null}
       initialMessages={[]}
       initialSelectedModel={(profile.defaultModel || defaultModel) as modelID}
-      initialActiveChats={activeChats}
-      initialArchivedChats={archivedChats}
     />
   );
 }

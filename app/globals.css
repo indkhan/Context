@@ -126,3 +126,31 @@
     @apply bg-background text-foreground;
   }
 }
+
+@keyframes subtle-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+@layer utilities {
+  .subtle-shimmer {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .subtle-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.2), transparent);
+    animation: subtle-shimmer 1.6s ease-in-out infinite;
+  }
+
+  .dark .subtle-shimmer::after {
+    background: linear-gradient(90deg, transparent, rgb(113 113 122 / 0.2), transparent);
+  }
+}
