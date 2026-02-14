@@ -1,21 +1,22 @@
 import { defaultModel, modelID } from "@/ai/providers";
 import ChatWorkspace from "@/components/chat-workspace";
+import { ChatWorkspaceShell } from "@/components/chat-workspace-shell";
 import { prisma } from "@/lib/prisma";
-import { getOrCreateProfile, getOrCreateUserFromClerk } from "@/lib/server/auth-user";
+import {
+  getOrCreateProfile,
+  getSessionUserIdentity,
+  syncUserRecordIfNeeded,
+} from "@/lib/server/auth-user";
 import { toChatListItem } from "@/lib/server/chat-mappers";
 import type { ChatListItem } from "@/lib/types/chat";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 
-export default async function ChatLandingPage() {
-  const appUser = await getOrCreateUserFromClerk();
-  if (!appUser) {
-    redirect("/");
-  }
-
+async function ChatLandingContent({ userId }: { userId: string }) {
   const [profile, chats] = await Promise.all([
-    getOrCreateProfile(appUser.id),
+    getOrCreateProfile(userId),
     prisma.chat.findMany({
-      where: { userId: appUser.id },
+      where: { userId },
       orderBy: { updatedAt: "desc" },
     }),
   ]);
@@ -23,9 +24,7 @@ export default async function ChatLandingPage() {
   const isActiveChat = (item: { archived: boolean }) => !item.archived;
   const isArchivedChat = (item: { archived: boolean }) => item.archived;
 
-  const activeChats: ChatListItem[] = chats
-    .filter(isActiveChat)
-    .map(toChatListItem);
+  const activeChats: ChatListItem[] = chats.filter(isActiveChat).map(toChatListItem);
 
   const archivedChats: ChatListItem[] = chats
     .filter(isArchivedChat)
@@ -39,5 +38,25 @@ export default async function ChatLandingPage() {
       initialActiveChats={activeChats}
       initialArchivedChats={archivedChats}
     />
+  );
+}
+
+export default async function ChatLandingPage() {
+  const identity = await getSessionUserIdentity();
+  if (!identity) {
+    redirect("/");
+  }
+
+  const appUser = await syncUserRecordIfNeeded(identity, { enrichFromClerk: false });
+  if (!appUser) {
+    redirect("/");
+  }
+
+  void syncUserRecordIfNeeded(identity, { enrichFromClerk: true });
+
+  return (
+    <Suspense fallback={<ChatWorkspaceShell />}>
+      <ChatLandingContent userId={appUser.id} />
+    </Suspense>
   );
 }

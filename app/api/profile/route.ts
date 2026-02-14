@@ -1,6 +1,6 @@
 import { modelID } from "@/ai/providers";
 import { prisma } from "@/lib/prisma";
-import { getOrCreateProfile, getOrCreateUserFromClerk } from "@/lib/server/auth-user";
+import { getOrCreateProfile, requireAppUser } from "@/lib/server/auth-user";
 import { encryptString } from "@/lib/server/crypto";
 import { patchProfileRequestSchema } from "@/lib/server/validators";
 import type { ProfileSettingsResponse } from "@/lib/types/profile";
@@ -25,22 +25,23 @@ function toProfileResponse(profile: {
 }
 
 export async function GET() {
-  const appUser = await getOrCreateUserFromClerk();
-  if (!appUser) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  try {
+    const appUser = await requireAppUser();
+    const profile = await getOrCreateProfile(appUser.id);
+    return Response.json(toProfileResponse(profile));
+  } catch (error) {
+    if (error instanceof Error && error.message === "UNAUTHORIZED") {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
-  const profile = await getOrCreateProfile(appUser.id);
-  return Response.json(toProfileResponse(profile));
+    console.error(error);
+    return Response.json({ error: "Failed to load profile" }, { status: 500 });
+  }
 }
 
 export async function PATCH(req: Request) {
   try {
-    const appUser = await getOrCreateUserFromClerk();
-    if (!appUser) {
-      return Response.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
+    const appUser = await requireAppUser();
     const parsed = patchProfileRequestSchema.parse(await req.json());
     await getOrCreateProfile(appUser.id);
 
@@ -104,6 +105,10 @@ export async function PATCH(req: Request) {
 
     return Response.json(toProfileResponse(profile));
   } catch (error) {
+    if (error instanceof Error && error.message === "UNAUTHORIZED") {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     if (error instanceof z.ZodError) {
       return Response.json(
         { error: "Invalid request payload", details: error.flatten() },
