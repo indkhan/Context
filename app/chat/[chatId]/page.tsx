@@ -2,8 +2,7 @@ import { defaultModel, modelID } from "@/ai/providers";
 import ChatWorkspace from "@/components/chat-workspace";
 import { prisma } from "@/lib/prisma";
 import { getOrCreateUserFromClerk } from "@/lib/server/auth-user";
-import { toChatListItem } from "@/lib/server/chat-mappers";
-import { toUIMessage, type StoredMessage } from "@/lib/server/message-utils";
+import { toChatDetail, toChatListItem } from "@/lib/server/chat-mappers";
 import type { ChatListItem } from "@/lib/types/chat";
 import { notFound, redirect } from "next/navigation";
 
@@ -41,10 +40,8 @@ export default async function ChatPage({ params }: ChatPageProps) {
     notFound();
   }
 
-  const activeChats: ChatListItem[] = chats
-    .filter(isActiveChat)
-    .map(toChatListItem);
-
+  const chatDetail = toChatDetail(chat);
+  const activeChats: ChatListItem[] = chats.filter(isActiveChat).map(toChatListItem);
   const archivedChats: ChatListItem[] = chats
     .filter(isArchivedChat)
     .map(toChatListItem);
@@ -53,17 +50,11 @@ export default async function ChatPage({ params }: ChatPageProps) {
     <ChatWorkspace
       key={chat.id}
       chatId={chat.id}
-      initialMessages={chat.messages.map((message: StoredMessage) =>
-        toUIMessage({
-          id: message.id,
-          uiMessageId: message.uiMessageId,
-          role: message.role,
-          parts: message.parts,
-        }),
-      )}
+      initialMessages={chatDetail.messages}
       initialSelectedModel={(chat.selectedModel || defaultModel) as modelID}
       initialActiveChats={activeChats}
       initialArchivedChats={archivedChats}
+      initialChatDetail={chatDetail}
     />
   );
 }

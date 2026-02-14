@@ -6,14 +6,22 @@ import type { UIMessage } from "ai";
 import { Menu, Settings } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserButton } from "@clerk/nextjs";
-import type { ChatListItem } from "@/lib/types/chat";
 import { Messages } from "@/components/messages";
 import { ProjectOverview } from "@/components/project-overview";
 import { Textarea } from "@/components/textarea";
 import { ChatSidebar } from "@/components/chat-sidebar";
+import {
+  cacheChatLists,
+  getCachedChatDetail,
+  removeCachedChat,
+  setCachedChatDetail,
+  upsertCachedChatMetadata,
+} from "@/lib/chat-cache";
+import { toCanonicalChatDetail, type ChatDetailResponse } from "@/lib/chat-detail";
+import type { ChatDetail, ChatListItem } from "@/lib/types/chat";
 import { cn } from "@/lib/utils";
 
 type ChatWorkspaceProps = {
@@ -22,6 +30,7 @@ type ChatWorkspaceProps = {
   initialSelectedModel: modelID;
   initialActiveChats: ChatListItem[];
   initialArchivedChats: ChatListItem[];
+  initialChatDetail: ChatDetail | null;
 };
 
 export default function ChatWorkspace({
@@ -30,6 +39,7 @@ export default function ChatWorkspace({
   initialSelectedModel,
   initialActiveChats,
   initialArchivedChats,
+  initialChatDetail,
 }: ChatWorkspaceProps) {
   const router = useRouter();
   const [input, setInput] = useState("");
@@ -44,6 +54,24 @@ export default function ChatWorkspace({
   const [isCreatingFromDraft, setIsCreatingFromDraft] = useState(false);
   const pendingCreatedChatIdRef = useRef<string | null>(null);
 
+  useEffect(() => {
+    cacheChatLists(initialActiveChats, initialArchivedChats);
+  }, [initialActiveChats, initialArchivedChats]);
+
+  useEffect(() => {
+    if (initialChatDetail) {
+      setCachedChatDetail(initialChatDetail);
+    }
+  }, [initialChatDetail]);
+
+  const optimisticInitialMessages = useMemo(() => {
+    if (!chatId) {
+      return initialMessages;
+    }
+
+    return getCachedChatDetail(chatId)?.messages ?? initialMessages;
+  }, [chatId, initialMessages]);
+
   const refreshChatLists = useCallback(async () => {
     const response = await fetch("/api/chats", { cache: "no-store" });
     if (!response.ok) {
@@ -52,13 +80,15 @@ export default function ChatWorkspace({
 
     const data: { active: ChatListItem[]; archived: ChatListItem[] } =
       await response.json();
+
+    cacheChatLists(data.active, data.archived);
     setActiveChats(data.active);
     setArchivedChats(data.archived);
   }, []);
 
-  const { sendMessage, messages, status, stop } = useChat({
+  const { sendMessage, messages, setMessages, status, stop } = useChat({
     id: chatId ?? "draft-chat",
-    messages: initialMessages,
+    messages: optimisticInitialMessages,
     onFinish: async () => {
       await refreshChatLists();
       if (!chatId && pendingCreatedChatIdRef.current) {
@@ -77,6 +107,56 @@ export default function ChatWorkspace({
       }
     },
   });
+
+  useEffect(() => {
+    if (!chatId) {
+      return;
+    }
+
+    const cached = getCachedChatDetail(chatId);
+    if (cached) {
+      setMessages(cached.messages);
+    }
+
+    const sync = async () => {
+      const response = await fetch(`/api/chats/${chatId}`, { cache: "no-store" });
+      if (!response.ok) {
+        return;
+      }
+
+      const payload: ChatDetailResponse = await response.json();
+      const chatDetail = toCanonicalChatDetail(payload);
+      setCachedChatDetail(chatDetail);
+      setMessages(chatDetail.messages);
+    };
+
+    void sync();
+  }, [chatId, setMessages]);
+
+  const prefetchChat = useCallback(
+    (targetChatId: string) => {
+      const href = `/chat/${targetChatId}`;
+      router.prefetch(href);
+
+      if (getCachedChatDetail(targetChatId)) {
+        return;
+      }
+
+      void fetch(`/api/chats/${targetChatId}`, { cache: "no-store" })
+        .then(async (response) => {
+          if (!response.ok) {
+            return;
+          }
+
+          const payload: ChatDetailResponse = await response.json();
+          setCachedChatDetail(toCanonicalChatDetail(payload));
+        })
+        .catch(() => {
+          // Swallow prefetch errors.
+        });
+    },
+    [router],
+  );
 
   const isLoading =
     status === "streaming" || status === "submitted" || isCreatingFromDraft;
@@ -116,6 +196,7 @@ export default function ChatWorkspace({
 
       const data: { chat: ChatListItem } = await response.json();
       pendingCreatedChatIdRef.current = data.chat.id;
+      upsertCachedChatMetadata(data.chat);
       setActiveChats((prev) => [
         data.chat,
         ...prev.filter((item) => item.id !== data.chat.id),
@@ -163,6 +244,8 @@ export default function ChatWorkspace({
         return;
       }
 
+      const data: { chat: ChatListItem } = await response.json();
+      upsertCachedChatMetadata(data.chat);
       await refreshChatLists();
     },
     [refreshChatLists],
@@ -180,6 +263,9 @@ export default function ChatWorkspace({
         toast.error(`Failed to ${archived ? "archive" : "unarchive"} chat.`);
         return;
       }
+
+      const data: { chat: ChatListItem } = await response.json();
+      upsertCachedChatMetadata(data.chat);
 
       if (archived && targetChatId === chatId) {
         router.push("/chat");
@@ -201,6 +287,8 @@ export default function ChatWorkspace({
         toast.error("Failed to delete chat.");
         return;
       }
+
+      removeCachedChat(targetChatId);
 
       if (targetChatId === chatId) {
         router.push("/chat");
@@ -247,6 +335,7 @@ export default function ChatWorkspace({
               setDesktopSidebarMode(null);
             }
           }}
+          onPrefetchChat={prefetchChat}
           onNewChat={async () => {
             router.push("/chat");
           }}
@@ -276,6 +365,7 @@ export default function ChatWorkspace({
             archivedChats={archivedChats}
             currentChatId={chatId}
             onNavigate={() => setIsMobileSidebarOpen(false)}
+            onPrefetchChat={prefetchChat}
             onNewChat={async () => {
               setIsMobileSidebarOpen(false);
               router.push("/chat");

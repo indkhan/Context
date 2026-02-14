@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { getOrCreateUserFromClerk, requireOwnedChat } from "@/lib/server/auth-user";
 import { toChatDetail, toChatListItem } from "@/lib/server/chat-mappers";
 import { patchChatRequestSchema } from "@/lib/server/validators";
+import type { ChatDetailResponse } from "@/lib/chat-detail";
 import { z } from "zod";
 
 type RouteParams = {
@@ -28,7 +29,8 @@ export async function GET(_: Request, { params }: RouteParams) {
     return Response.json({ error: "Chat not found" }, { status: 404 });
   }
 
-  return Response.json({ chat: toChatDetail(chat) });
+  const payload: ChatDetailResponse = { chat: toChatDetail(chat) };
+  return Response.json(payload);
 }
 
 export async function PATCH(req: Request, { params }: RouteParams) {

@@ -38,6 +38,7 @@ export default async function ChatLandingPage() {
       initialSelectedModel={(profile.defaultModel || defaultModel) as modelID}
       initialActiveChats={activeChats}
       initialArchivedChats={archivedChats}
+      initialChatDetail={null}
     />
   );
 }
