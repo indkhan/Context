@@ -4,7 +4,7 @@ import { z } from "zod";
 export const modelIdSchema = z.enum(MODEL_IDS);
 
 export const postChatRequestSchema = z.object({
-  chatId: z.string().min(1),
+  chatId: z.string().min(1).optional(),
   selectedModel: modelIdSchema,
   messages: z.array(
     z.object({
