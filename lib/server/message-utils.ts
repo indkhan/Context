@@ -39,7 +39,7 @@ export function serializeParts(message: UIMessage): unknown {
   return message.parts ?? [];
 }
 
-type StoredMessage = {
+export type StoredMessage = {
   id: string;
   uiMessageId: string | null;
   role: MessageRole;

@@ -3,7 +3,7 @@ import ChatWorkspace from "@/components/chat-workspace";
 import { prisma } from "@/lib/prisma";
 import { getOrCreateUserFromClerk } from "@/lib/server/auth-user";
 import { toChatListItem } from "@/lib/server/chat-mappers";
-import { toUIMessage } from "@/lib/server/message-utils";
+import { toUIMessage, type StoredMessage } from "@/lib/server/message-utils";
 import type { ChatListItem } from "@/lib/types/chat";
 import { notFound, redirect } from "next/navigation";
 
@@ -53,7 +53,7 @@ export default async function ChatPage({ params }: ChatPageProps) {
     <ChatWorkspace
       key={chat.id}
       chatId={chat.id}
-      initialMessages={chat.messages.map((message) =>
+      initialMessages={chat.messages.map((message: StoredMessage) =>
         toUIMessage({
           id: message.id,
           uiMessageId: message.uiMessageId,
