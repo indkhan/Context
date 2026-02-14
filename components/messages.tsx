@@ -20,7 +20,7 @@ export const Messages = ({
       <div className="max-w-xl mx-auto pt-8">
         {messages.map((m, i) => (
           <Message
-            key={i}
+            key={m.id || `message-${i}`}
             isLatestMessage={i === messages.length - 1}
             isLoading={isLoading}
             message={m}

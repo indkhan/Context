@@ -19,7 +19,7 @@ export async function GET(_: Request, { params }: RouteParams) {
     where: { id: chatId, userId: appUser.id },
     include: {
       messages: {
-        orderBy: { createdAt: "asc" },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       },
     },
   });

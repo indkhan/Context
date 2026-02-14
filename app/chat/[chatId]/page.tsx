@@ -24,7 +24,7 @@ export default async function ChatPage({ params }: ChatPageProps) {
       where: { id: chatId, userId: appUser.id },
       include: {
         messages: {
-          orderBy: { createdAt: "asc" },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         },
       },
     }),
