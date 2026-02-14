@@ -1,8 +1,8 @@
 "use client";
 
 import { getToolName, type ReasoningUIPart, type UIMessage } from "ai";
-import { AnimatePresence, motion } from "motion/react";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import equal from "fast-deep-equal";
 
 import { Streamdown } from "streamdown";
@@ -52,6 +52,7 @@ export function ReasoningMessagePart({
   part,
   isReasoning,
 }: ReasoningMessagePartProps) {
+  const shouldReduceMotion = useReducedMotion();
   const [isExpanded, setIsExpanded] = useState(false);
   const partHash = useMemo(() => getPartHash(part), [part]);
 
@@ -83,7 +84,7 @@ export function ReasoningMessagePart({
       {isReasoning ? (
         <div className="flex flex-row gap-2 items-center">
           <div className="font-medium text-sm">Reasoning</div>
-          <div className="animate-spin">
+          <div className="micro-spin inline-flex">
             <SpinnerIcon />
           </div>
         </div>
@@ -119,7 +120,7 @@ export function ReasoningMessagePart({
             animate="expanded"
             exit="collapsed"
             variants={variants}
-            transition={{ duration: 0.2, ease: "easeInOut" }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.12, ease: "linear" }}
           >
             <MemoizedStreamdown hash={partHash} text={part.text} />
           </motion.div>
@@ -143,49 +144,85 @@ const PurePreviewMessage = ({
   isLatestMessage: boolean;
   shouldAnimate: boolean;
 }) => {
-  const animateMessage = shouldAnimate && (message.role === "assistant" || message.role === "user");
+  const shouldReduceMotion = useReducedMotion();
+  const streamedPartKeysRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    streamedPartKeysRef.current.clear();
+  }, [message.id]);
+
+  useEffect(() => {
+    if (!isLatestMessage || status !== "streaming") {
+      return;
+    }
+
+    message.parts?.forEach((part, i) => {
+      if (part.type === "text" && part.text.length > 0) {
+        streamedPartKeysRef.current.add(`${message.id}-part-${i}`);
+      }
+    });
+  }, [isLatestMessage, message.id, message.parts, status]);
+
+  const getPartAnimation = (key: string, isStreamingTextPart: boolean) => {
+    const hasReceivedTokens = streamedPartKeysRef.current.has(key);
+    const allowYTranslate =
+      !shouldReduceMotion && (!isStreamingTextPart || !hasReceivedTokens);
+
+    return {
+      initial: { y: allowYTranslate ? 4 : 0, opacity: 0 },
+      animate: { y: 0, opacity: 1 },
+      transition: {
+        duration: shouldReduceMotion ? 0 : isStreamingTextPart ? 0.1 : 0.16,
+        ease: isStreamingTextPart ? "linear" : "easeOut",
+      },
+    } as const;
+  };
 
   return (
-    <motion.div
-      className="w-full mx-auto px-4 group/message"
-      initial={animateMessage ? { y: 5, opacity: 0 } : false}
-      animate={{ y: 0, opacity: 1 }}
-      data-role={message.role}
-    >
-      <div
-        className={cn(
-          "flex gap-4 w-full group-data-[role=user]/message:ml-auto group-data-[role=user]/message:max-w-2xl",
-          "group-data-[role=user]/message:w-fit",
-        )}
+    <AnimatePresence key={message.id}>
+      <motion.div
+        className="w-full mx-auto px-4 group/message"
+        initial={{ y: shouldReduceMotion ? 0 : 4, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ duration: shouldReduceMotion ? 0 : 0.14, ease: "easeOut" }}
+        key={`message-${message.id}`}
+        data-role={message.role}
       >
-        {message.role === "assistant" && (
-          <div className="size-8 flex items-center rounded-full justify-center ring-1 shrink-0 ring-border bg-background">
-            <div className="">
-              <SparklesIcon size={14} />
+        <div
+          className={cn(
+            "flex gap-4 w-full group-data-[role=user]/message:ml-auto group-data-[role=user]/message:max-w-2xl",
+            "group-data-[role=user]/message:w-fit",
+          )}
+        >
+          {message.role === "assistant" && (
+            <div className="size-8 flex items-center rounded-full justify-center ring-1 shrink-0 ring-border bg-background">
+              <div>
+                <SparklesIcon size={14} />
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        <div className="flex flex-col w-full space-y-4">
-          {message.parts?.map((part, i) => {
-            const partKey = `${messageKey}-part-${part.type}-${i}`;
+          <div className="flex flex-col w-full space-y-4">
+            {message.parts?.map((part, i) => {
+              switch (part.type) {
+                case "text": {
+                  const textPartKey = `message-${message.id}-part-${i}`;
+                  const isStreamingTextPart =
+                    message.role === "assistant" &&
+                    isLatestMessage &&
+                    status === "streaming";
+                  const textPartAnimation = getPartAnimation(
+                    textPartKey,
+                    isStreamingTextPart,
+                  );
 
-            switch (part.type) {
-              case "text": {
-                const partHash = getPartHash(part);
-
-                return (
-                  <motion.div
-                    initial={animateMessage ? { y: 5, opacity: 0 } : false}
-                    animate={{ y: 0, opacity: 1 }}
-                    key={partKey}
-                    className="flex flex-row gap-2 items-start w-full pb-4"
-                  >
-                    <div
-                      className={cn("flex flex-col gap-4", {
-                        "bg-secondary text-secondary-foreground px-3 py-2 rounded-tl-xl rounded-tr-xl rounded-bl-xl":
-                          message.role === "user",
-                      })}
+                  return (
+                    <motion.div
+                      initial={textPartAnimation.initial}
+                      animate={textPartAnimation.animate}
+                      transition={textPartAnimation.transition}
+                      key={textPartKey}
+                      className="flex flex-row gap-2 items-start w-full pb-4"
                     >
                       <MemoizedStreamdown hash={partHash} text={part.text} />
                     </div>
@@ -206,28 +243,59 @@ const PurePreviewMessage = ({
                       <div className="flex items-center justify-center w-8 h-8 bg-zinc-50 dark:bg-zinc-800 rounded-full">
                         <PocketKnife className="h-4 w-4" />
                       </div>
-                      <div className="flex-1">
-                        <div className="font-medium flex items-baseline gap-2">
-                          {state === "input-streaming" ? "Calling" : "Called"}{" "}
-                          <span className="font-mono bg-zinc-100 dark:bg-zinc-800 px-2 py-1 rounded-md">
-                            {getToolName(part)}
-                          </span>
+                    </motion.div>
+                  );
+                }
+                case "tool-getWeather": {
+                  const { state } = part;
+
+                  return (
+                    <div
+                      key={`message-${message.id}-part-${i}`}
+                      className="flex flex-col gap-2 p-2 mb-3 text-sm bg-zinc-50 dark:bg-zinc-900 rounded-md border border-zinc-200 dark:border-zinc-800"
+                    >
+                      <div className="flex-1 flex items-center justify-center">
+                        <div className="flex items-center justify-center w-8 h-8 bg-zinc-50 dark:bg-zinc-800 rounded-full">
+                          <PocketKnife className="h-4 w-4" />
+                        </div>
+                        <div className="flex-1">
+                          <div className="font-medium flex items-baseline gap-2">
+                            {state === "input-streaming" ? "Calling" : "Called"}{" "}
+                            <span className="font-mono bg-zinc-100 dark:bg-zinc-800 px-2 py-1 rounded-md">
+                              {getToolName(part)}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="w-5 h-5 flex items-center justify-center">
+                          {state === "input-streaming" ? (
+                            isLatestMessage && status !== "ready" ? (
+                              <Loader2 className="h-4 w-4 text-zinc-500 micro-spin" />
+                            ) : (
+                              <StopCircle className="h-4 w-4 text-red-500" />
+                            )
+                          ) : state === "output-available" ? (
+                            <CheckCircle size={14} className="text-green-600" />
+                          ) : null}
                         </div>
                       </div>
-                      <div className="w-5 h-5 flex items-center justify-center">
-                        {state === "input-streaming" ? (
-                          isLatestMessage && status !== "ready" ? (
-                            <Loader2 className="animate-spin h-4 w-4 text-zinc-500" />
-                          ) : (
-                            <StopCircle className="h-4 w-4 text-red-500" />
-                          )
-                        ) : state === "output-available" ? (
-                          <CheckCircle size={14} className="text-green-600" />
-                        ) : null}
-                      </div>
                     </div>
-                  </motion.div>
-                );
+                  );
+                }
+                case "reasoning":
+                  return (
+                    <ReasoningMessagePart
+                      key={`message-${message.id}-${i}`}
+                      part={part}
+                      isReasoning={
+                        (message.parts &&
+                          status === "streaming" &&
+                          i === message.parts.length - 1) ??
+                        false
+                      }
+                    />
+                  );
+                default:
+                  return null;
               }
               case "reasoning":
                 return (
