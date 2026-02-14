@@ -64,10 +64,8 @@ export default function ChatWorkspace({
   >(null);
   const [activeChats, setActiveChats] = useState<ChatListItem[]>(initialActiveChats);
   const [archivedChats, setArchivedChats] = useState<ChatListItem[]>(initialArchivedChats);
-  const [isCreatingFromDraft, setIsCreatingFromDraft] = useState(false);
-  const [scrollTrigger, setScrollTrigger] = useState(0);
   const pendingCreatedChatIdRef = useRef<string | null>(null);
-  const previousAssistantChunkRef = useRef("");
+  const optimisticDraftChatIdRef = useRef<string | null>(null);
 
   const refreshChatLists = useCallback(async () => {
     const response = await fetch("/api/chats", { cache: "no-store" });
@@ -103,8 +101,7 @@ export default function ChatWorkspace({
     },
   });
 
-  const isLoading =
-    status === "streaming" || status === "submitted" || isCreatingFromDraft;
+  const isLoading = status === "streaming" || status === "submitted";
 
   useEffect(() => {
     if (status !== "streaming") {
@@ -134,40 +131,6 @@ export default function ChatWorkspace({
     return chat?.title || "New Chat";
   }, [activeChats, archivedChats, chatId]);
 
-  const ensureChatId = useCallback(async (): Promise<string | null> => {
-    if (chatId) {
-      return chatId;
-    }
-
-    if (pendingCreatedChatIdRef.current) {
-      return pendingCreatedChatIdRef.current;
-    }
-
-    setIsCreatingFromDraft(true);
-    try {
-      const response = await fetch("/api/chats", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ selectedModel }),
-      });
-
-      if (!response.ok) {
-        toast.error("Failed to create a new chat.");
-        return null;
-      }
-
-      const data: { chat: ChatListItem } = await response.json();
-      pendingCreatedChatIdRef.current = data.chat.id;
-      setActiveChats((prev) => [
-        data.chat,
-        ...prev.filter((item) => item.id !== data.chat.id),
-      ]);
-      return data.chat.id;
-    } finally {
-      setIsCreatingFromDraft(false);
-    }
-  }, [chatId, selectedModel]);
-
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedInput = input.trim();
@@ -175,22 +138,73 @@ export default function ChatWorkspace({
       return;
     }
 
-    const targetChatId = await ensureChatId();
-    if (!targetChatId) {
-      return;
+    if (!chatId && !pendingCreatedChatIdRef.current && !optimisticDraftChatIdRef.current) {
+      const optimisticChatId = `draft-${Date.now()}`;
+      optimisticDraftChatIdRef.current = optimisticChatId;
+      setActiveChats((prev) => [
+        {
+          id: optimisticChatId,
+          title: "New Chat",
+          selectedModel,
+          archived: false,
+          updatedAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+        },
+        ...prev.filter((item) => item.id !== optimisticChatId),
+      ]);
     }
 
     sendMessage(
       { text: trimmedInput },
       {
         body: {
-          chatId: targetChatId,
+          chatId: chatId ?? pendingCreatedChatIdRef.current ?? undefined,
           selectedModel,
         },
       },
     );
     setInput("");
   };
+
+
+  useEffect(() => {
+    if (chatId || pendingCreatedChatIdRef.current) {
+      return;
+    }
+
+    const assistantMessageWithMetadata = [...messages]
+      .reverse()
+      .find((message) => message.role === "assistant" && message.metadata);
+
+    if (!assistantMessageWithMetadata || typeof assistantMessageWithMetadata.metadata !== "object") {
+      return;
+    }
+
+    const metadata = assistantMessageWithMetadata.metadata as {
+      chatId?: string;
+      chat?: ChatListItem;
+    };
+
+    if (!metadata.chatId) {
+      return;
+    }
+
+    pendingCreatedChatIdRef.current = metadata.chatId;
+
+    if (metadata.chat) {
+      setActiveChats((prev) => [
+        metadata.chat,
+        ...prev.filter(
+          (item) =>
+            item.id !== metadata.chatId &&
+            item.id !== optimisticDraftChatIdRef.current,
+        ),
+      ]);
+      optimisticDraftChatIdRef.current = null;
+    }
+
+    router.replace(`/chat/${metadata.chatId}`);
+  }, [chatId, messages, router]);
 
   const handleRenameChat = useCallback(
     async (targetChatId: string, title: string) => {

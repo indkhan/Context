@@ -2,11 +2,8 @@ import { modelID, resolveLanguageModel } from "@/ai/providers";
 import { weatherTool } from "@/ai/tools";
 import { convertToModelMessages, stepCountIs, streamText, UIMessage } from "ai";
 import { prisma } from "@/lib/prisma";
-import {
-  getOrCreateProfile,
-  requireAppUser,
-  requireOwnedChat,
-} from "@/lib/server/auth-user";
+import { getOrCreateProfile, getOrCreateUserFromClerk, requireOwnedChat } from "@/lib/server/auth-user";
+import { toChatListItem } from "@/lib/server/chat-mappers";
 import { generateChatTitleFromMessage } from "@/lib/server/chat-title";
 import { decryptString } from "@/lib/server/crypto";
 import {
@@ -24,13 +21,20 @@ export async function POST(req: Request) {
     const appUser = await requireAppUser();
     const parsed = postChatRequestSchema.parse(await req.json());
     const { chatId, messages, selectedModel } = parsed as {
-      chatId: string;
+      chatId?: string;
       messages: UIMessage[];
       selectedModel: modelID;
     };
 
-    const chat = await requireOwnedChat(appUser.id, chatId);
     const profile = await getOrCreateProfile(appUser.id);
+    const chat = chatId
+      ? await requireOwnedChat(appUser.id, chatId)
+      : await prisma.chat.create({
+          data: {
+            userId: appUser.id,
+            selectedModel,
+          },
+        });
 
     const latestUserMessage = [...messages]
       .reverse()
@@ -62,7 +66,7 @@ export async function POST(req: Request) {
         ? generateChatTitleFromMessage(extractContentText(latestUserMessage))
         : null);
 
-    await prisma.chat.update({
+    const persistedChat = await prisma.chat.update({
       where: { id: chat.id },
       data: {
         selectedModel,
@@ -97,6 +101,16 @@ export async function POST(req: Request) {
     return result.toUIMessageStreamResponse({
       originalMessages: messages,
       sendReasoning: true,
+      messageMetadata: ({ part }) => {
+        if (part.type === "start") {
+          return {
+            chatId: chat.id,
+            chat: toChatListItem(persistedChat),
+          };
+        }
+
+        return undefined;
+      },
       onFinish: async ({ responseMessage }) => {
         if (responseMessage.role !== "assistant") {
           return;
