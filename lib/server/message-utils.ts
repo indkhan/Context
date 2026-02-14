@@ -54,5 +54,9 @@ export function toUIMessage(message: StoredMessage): UIMessage {
     id: message.uiMessageId ?? message.id,
     role,
     parts: Array.isArray(message.parts) ? (message.parts as UIMessage["parts"]) : [],
+    metadata: {
+      dbId: message.id,
+      uiMessageId: message.uiMessageId,
+    },
   };
 }

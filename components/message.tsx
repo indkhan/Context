@@ -23,12 +23,38 @@ interface ReasoningMessagePartProps {
   isReasoning: boolean;
 }
 
+type RenderPart = NonNullable<UIMessage["parts"]>[number];
+
+function getPartHash(part: RenderPart): string {
+  if (part.type === "text" || part.type === "reasoning") {
+    return `${part.type}:${part.text}`;
+  }
+
+  if (part.type.startsWith("tool-")) {
+    return `${part.type}:${JSON.stringify(part)}`;
+  }
+
+  return `${part.type}:${JSON.stringify(part)}`;
+}
+
+const MemoizedStreamdown = memo(
+  ({ text, hash }: { text: string; hash: string }) => (
+    <div data-part-hash={hash}>
+      <Streamdown>{text}</Streamdown>
+    </div>
+  ),
+  (prev, next) => prev.hash === next.hash,
+);
+
+MemoizedStreamdown.displayName = "MemoizedStreamdown";
+
 export function ReasoningMessagePart({
   part,
   isReasoning,
 }: ReasoningMessagePartProps) {
   const shouldReduceMotion = useReducedMotion();
   const [isExpanded, setIsExpanded] = useState(false);
+  const partHash = useMemo(() => getPartHash(part), [part]);
 
   const variants = {
     collapsed: {
@@ -96,7 +122,7 @@ export function ReasoningMessagePart({
             variants={variants}
             transition={{ duration: shouldReduceMotion ? 0 : 0.12, ease: "linear" }}
           >
-            <Streamdown>{part.text}</Streamdown>
+            <MemoizedStreamdown hash={partHash} text={part.text} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -106,13 +132,17 @@ export function ReasoningMessagePart({
 
 const PurePreviewMessage = ({
   message,
+  messageKey,
   isLatestMessage,
   status,
+  shouldAnimate,
 }: {
   message: UIMessage;
+  messageKey: string;
   isLoading: boolean;
   status: "error" | "submitted" | "streaming" | "ready";
   isLatestMessage: boolean;
+  shouldAnimate: boolean;
 }) => {
   const shouldReduceMotion = useReducedMotion();
   const streamedPartKeysRef = useRef<Set<string>>(new Set());
@@ -194,13 +224,24 @@ const PurePreviewMessage = ({
                       key={textPartKey}
                       className="flex flex-row gap-2 items-start w-full pb-4"
                     >
-                      <div
-                        className={cn("flex flex-col gap-4", {
-                          "bg-secondary text-secondary-foreground px-3 py-2 rounded-tl-xl rounded-tr-xl rounded-bl-xl":
-                            message.role === "user",
-                        })}
-                      >
-                        <Streamdown>{part.text}</Streamdown>
+                      <MemoizedStreamdown hash={partHash} text={part.text} />
+                    </div>
+                  </motion.div>
+                );
+              }
+              case "tool-getWeather": {
+                const { state } = part;
+
+                return (
+                  <motion.div
+                    initial={animateMessage ? { y: 5, opacity: 0 } : false}
+                    animate={{ y: 0, opacity: 1 }}
+                    key={partKey}
+                    className="flex flex-col gap-2 p-2 mb-3 text-sm bg-zinc-50 dark:bg-zinc-900 rounded-md border border-zinc-200 dark:border-zinc-800"
+                  >
+                    <div className="flex-1 flex items-center justify-center">
+                      <div className="flex items-center justify-center w-8 h-8 bg-zinc-50 dark:bg-zinc-800 rounded-full">
+                        <PocketKnife className="h-4 w-4" />
                       </div>
                     </motion.div>
                   );
@@ -256,16 +297,37 @@ const PurePreviewMessage = ({
                 default:
                   return null;
               }
-            })}
-          </div>
+              case "reasoning":
+                return (
+                  <ReasoningMessagePart
+                    key={partKey}
+                    part={part}
+                    isReasoning={
+                      (message.parts &&
+                        status === "streaming" &&
+                        i === message.parts.length - 1) ??
+                      false
+                    }
+                  />
+                );
+              default:
+                return null;
+            }
+          })}
         </div>
-      </motion.div>
-    </AnimatePresence>
+      </div>
+    </motion.div>
   );
 };
 
 export const Message = memo(PurePreviewMessage, (prevProps, nextProps) => {
-  if (prevProps.status !== nextProps.status) return false;
+  if (prevProps.status !== nextProps.status && prevProps.isLatestMessage) {
+    return false;
+  }
+
+  if (prevProps.isLatestMessage !== nextProps.isLatestMessage) return false;
+  if (prevProps.messageKey !== nextProps.messageKey) return false;
+  if (prevProps.shouldAnimate !== nextProps.shouldAnimate) return false;
   if (!equal(prevProps.message.parts, nextProps.message.parts)) return false;
 
   return true;
