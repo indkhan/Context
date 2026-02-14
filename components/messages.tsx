@@ -1,4 +1,6 @@
 import type { UIMessage } from "ai";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useEffect, useMemo } from "react";
 import { Message } from "./message";
 import { useScrollToBottom } from "@/lib/hooks/use-scroll-to-bottom";
 
