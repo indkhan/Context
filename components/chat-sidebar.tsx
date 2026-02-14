@@ -1,7 +1,13 @@
 "use client";
 
 import type { ChatListItem } from "@/lib/types/chat";
-import { Archive, ArchiveRestore, MessageSquarePlus, Pencil } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  MessageSquarePlus,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -9,10 +15,11 @@ import { cn } from "@/lib/utils";
 type ChatSidebarProps = {
   activeChats: ChatListItem[];
   archivedChats: ChatListItem[];
-  currentChatId: string;
+  currentChatId: string | null;
   onNewChat: () => Promise<void>;
   onRenameChat: (chatId: string, title: string) => Promise<void>;
   onToggleArchive: (chatId: string, archived: boolean) => Promise<void>;
+  onDeleteChat: (chatId: string) => Promise<void>;
   onNavigate?: () => void;
 };
 
@@ -31,18 +38,25 @@ export function ChatSidebar({
   onNewChat,
   onRenameChat,
   onToggleArchive,
+  onDeleteChat,
   onNavigate,
 }: ChatSidebarProps) {
   const [isCreatingChat, setIsCreatingChat] = useState(false);
   const [isArchivedExpanded, setIsArchivedExpanded] = useState(false);
 
   const orderedActive = useMemo(
-    () => [...activeChats].sort((a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt)),
+    () =>
+      [...activeChats].sort(
+        (a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt),
+      ),
     [activeChats],
   );
 
   const orderedArchived = useMemo(
-    () => [...archivedChats].sort((a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt)),
+    () =>
+      [...archivedChats].sort(
+        (a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt),
+      ),
     [archivedChats],
   );
 
@@ -93,7 +107,9 @@ export function ChatSidebar({
                   <p className="text-sm font-medium truncate">
                     {chat.title || "New Chat"}
                   </p>
-                  <p className="text-xs text-zinc-500">{formatTimestamp(chat.updatedAt)}</p>
+                  <p className="text-xs text-zinc-500">
+                    {formatTimestamp(chat.updatedAt)}
+                  </p>
                 </Link>
                 <div className="mt-2 flex items-center gap-2 opacity-0 transition-opacity group-hover:opacity-100">
                   <button
@@ -118,6 +134,19 @@ export function ChatSidebar({
                     <Archive className="size-3" />
                     Archive
                   </button>
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 text-xs text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+                    onClick={async () => {
+                      if (!window.confirm("Delete this chat permanently?")) {
+                        return;
+                      }
+                      await onDeleteChat(chat.id);
+                    }}
+                  >
+                    <Trash2 className="size-3" />
+                    Delete
+                  </button>
                 </div>
               </div>
             ))
@@ -130,7 +159,7 @@ export function ChatSidebar({
             className="w-full px-2 text-left text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400"
             onClick={() => setIsArchivedExpanded((prev) => !prev)}
           >
-            Archived ({orderedArchived.length}) {isArchivedExpanded ? "−" : "+"}
+            Archived ({orderedArchived.length}) {isArchivedExpanded ? "-" : "+"}
           </button>
           {isArchivedExpanded && (
             <>
@@ -138,23 +167,45 @@ export function ChatSidebar({
                 <p className="px-2 py-1 text-sm text-zinc-500">No archived chats</p>
               ) : (
                 orderedArchived.map((chat) => (
-                  <div key={chat.id} className="group rounded-md px-2 py-2 hover:bg-zinc-100 dark:hover:bg-zinc-900">
+                  <div
+                    key={chat.id}
+                    className="group rounded-md px-2 py-2 hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                  >
                     <Link
                       href={`/chat/${chat.id}`}
                       className="block"
                       onClick={onNavigate}
                     >
-                      <p className="text-sm font-medium truncate">{chat.title || "New Chat"}</p>
-                      <p className="text-xs text-zinc-500">{formatTimestamp(chat.updatedAt)}</p>
+                      <p className="text-sm font-medium truncate">
+                        {chat.title || "New Chat"}
+                      </p>
+                      <p className="text-xs text-zinc-500">
+                        {formatTimestamp(chat.updatedAt)}
+                      </p>
                     </Link>
-                    <button
-                      type="button"
-                      className="mt-2 inline-flex items-center gap-1 text-xs text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100 opacity-0 transition-opacity group-hover:opacity-100"
-                      onClick={() => onToggleArchive(chat.id, false)}
-                    >
-                      <ArchiveRestore className="size-3" />
-                      Unarchive
-                    </button>
+                    <div className="mt-2 flex items-center gap-2 opacity-0 transition-opacity group-hover:opacity-100">
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 text-xs text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100"
+                        onClick={() => onToggleArchive(chat.id, false)}
+                      >
+                        <ArchiveRestore className="size-3" />
+                        Unarchive
+                      </button>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 text-xs text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+                        onClick={async () => {
+                          if (!window.confirm("Delete this chat permanently?")) {
+                            return;
+                          }
+                          await onDeleteChat(chat.id);
+                        }}
+                      >
+                        <Trash2 className="size-3" />
+                        Delete
+                      </button>
+                    </div>
                   </div>
                 ))
               )}

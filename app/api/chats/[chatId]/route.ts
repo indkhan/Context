@@ -69,3 +69,27 @@ export async function PATCH(req: Request, { params }: RouteParams) {
     return Response.json({ error: "Failed to update chat" }, { status: 500 });
   }
 }
+
+export async function DELETE(_: Request, { params }: RouteParams) {
+  try {
+    const appUser = await getOrCreateUserFromClerk();
+    if (!appUser) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { chatId } = await params;
+    await requireOwnedChat(appUser.id, chatId);
+    await prisma.chat.delete({
+      where: { id: chatId },
+    });
+
+    return Response.json({ success: true });
+  } catch (error) {
+    if (error instanceof Error && error.message === "CHAT_NOT_FOUND") {
+      return Response.json({ error: "Chat not found" }, { status: 404 });
+    }
+
+    console.error(error);
+    return Response.json({ error: "Failed to delete chat" }, { status: 500 });
+  }
+}

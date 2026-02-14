@@ -6,7 +6,7 @@ import type { UIMessage } from "ai";
 import { Menu, Settings } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserButton } from "@clerk/nextjs";
 import type { ChatListItem } from "@/lib/types/chat";
@@ -17,7 +17,7 @@ import { ChatSidebar } from "@/components/chat-sidebar";
 import { cn } from "@/lib/utils";
 
 type ChatWorkspaceProps = {
-  chatId: string;
+  chatId: string | null;
   initialMessages: UIMessage[];
   initialSelectedModel: modelID;
   initialActiveChats: ChatListItem[];
@@ -34,9 +34,15 @@ export default function ChatWorkspace({
   const router = useRouter();
   const [input, setInput] = useState("");
   const [selectedModel, setSelectedModel] = useState<modelID>(initialSelectedModel);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState(false);
+  const [desktopSidebarMode, setDesktopSidebarMode] = useState<
+    "manual" | "hover" | null
+  >(null);
   const [activeChats, setActiveChats] = useState<ChatListItem[]>(initialActiveChats);
   const [archivedChats, setArchivedChats] = useState<ChatListItem[]>(initialArchivedChats);
+  const [isCreatingFromDraft, setIsCreatingFromDraft] = useState(false);
+  const pendingCreatedChatIdRef = useRef<string | null>(null);
 
   const refreshChatLists = useCallback(async () => {
     const response = await fetch("/api/chats", { cache: "no-store" });
@@ -51,10 +57,13 @@ export default function ChatWorkspace({
   }, []);
 
   const { sendMessage, messages, status, stop } = useChat({
-    id: chatId,
+    id: chatId ?? "draft-chat",
     messages: initialMessages,
     onFinish: async () => {
       await refreshChatLists();
+      if (!chatId && pendingCreatedChatIdRef.current) {
+        router.replace(`/chat/${pendingCreatedChatIdRef.current}`);
+      }
     },
     onError: (error) => {
       toast.error(
@@ -63,20 +72,69 @@ export default function ChatWorkspace({
           : "An error occured, please try again later.",
         { position: "top-center", richColors: true },
       );
+      if (!chatId && pendingCreatedChatIdRef.current) {
+        router.replace(`/chat/${pendingCreatedChatIdRef.current}`);
+      }
     },
   });
 
-  const isLoading = status === "streaming" || status === "submitted";
+  const isLoading =
+    status === "streaming" || status === "submitted" || isCreatingFromDraft;
 
   const currentTitle = useMemo(() => {
-    const chat = [...activeChats, ...archivedChats].find((item) => item.id === chatId);
+    if (!chatId) {
+      return "New Chat";
+    }
+
+    const chat = [...activeChats, ...archivedChats].find(
+      (item) => item.id === chatId,
+    );
     return chat?.title || "New Chat";
   }, [activeChats, archivedChats, chatId]);
 
-  const handleFormSubmit = (e: React.FormEvent) => {
+  const ensureChatId = useCallback(async (): Promise<string | null> => {
+    if (chatId) {
+      return chatId;
+    }
+
+    if (pendingCreatedChatIdRef.current) {
+      return pendingCreatedChatIdRef.current;
+    }
+
+    setIsCreatingFromDraft(true);
+    try {
+      const response = await fetch("/api/chats", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ selectedModel }),
+      });
+
+      if (!response.ok) {
+        toast.error("Failed to create a new chat.");
+        return null;
+      }
+
+      const data: { chat: ChatListItem } = await response.json();
+      pendingCreatedChatIdRef.current = data.chat.id;
+      setActiveChats((prev) => [
+        data.chat,
+        ...prev.filter((item) => item.id !== data.chat.id),
+      ]);
+      return data.chat.id;
+    } finally {
+      setIsCreatingFromDraft(false);
+    }
+  }, [chatId, selectedModel]);
+
+  const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedInput = input.trim();
     if (!trimmedInput || isLoading) {
+      return;
+    }
+
+    const targetChatId = await ensureChatId();
+    if (!targetChatId) {
       return;
     }
 
@@ -84,7 +142,7 @@ export default function ChatWorkspace({
       { text: trimmedInput },
       {
         body: {
-          chatId,
+          chatId: targetChatId,
           selectedModel,
         },
       },
@@ -92,74 +150,124 @@ export default function ChatWorkspace({
     setInput("");
   };
 
+  const handleRenameChat = useCallback(
+    async (targetChatId: string, title: string) => {
+      const response = await fetch(`/api/chats/${targetChatId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "rename", title }),
+      });
+
+      if (!response.ok) {
+        toast.error("Failed to rename chat.");
+        return;
+      }
+
+      await refreshChatLists();
+    },
+    [refreshChatLists],
+  );
+
+  const handleToggleArchive = useCallback(
+    async (targetChatId: string, archived: boolean) => {
+      const response = await fetch(`/api/chats/${targetChatId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: archived ? "archive" : "unarchive" }),
+      });
+
+      if (!response.ok) {
+        toast.error(`Failed to ${archived ? "archive" : "unarchive"} chat.`);
+        return;
+      }
+
+      if (archived && targetChatId === chatId) {
+        router.push("/chat");
+        return;
+      }
+
+      await refreshChatLists();
+    },
+    [chatId, refreshChatLists, router],
+  );
+
+  const handleDeleteChat = useCallback(
+    async (targetChatId: string) => {
+      const response = await fetch(`/api/chats/${targetChatId}`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        toast.error("Failed to delete chat.");
+        return;
+      }
+
+      if (targetChatId === chatId) {
+        router.push("/chat");
+        return;
+      }
+
+      await refreshChatLists();
+    },
+    [chatId, refreshChatLists, router],
+  );
+
   return (
     <div className="h-dvh w-full flex overflow-hidden">
-      <div className="hidden md:block md:w-72">
+      <div
+        className="hidden md:block fixed left-0 top-0 h-full w-2 z-30"
+        onMouseEnter={() => {
+          if (isDesktopSidebarOpen) {
+            return;
+          }
+          setDesktopSidebarMode("hover");
+          setIsDesktopSidebarOpen(true);
+        }}
+      />
+
+      <div
+        className={cn(
+          "hidden md:block fixed left-0 top-0 h-full w-72 z-40 transition-transform duration-200",
+          isDesktopSidebarOpen ? "translate-x-0" : "-translate-x-full",
+        )}
+        onMouseLeave={() => {
+          if (desktopSidebarMode === "hover") {
+            setIsDesktopSidebarOpen(false);
+            setDesktopSidebarMode(null);
+          }
+        }}
+      >
         <ChatSidebar
           activeChats={activeChats}
           archivedChats={archivedChats}
           currentChatId={chatId}
+          onNavigate={() => {
+            if (desktopSidebarMode === "hover") {
+              setIsDesktopSidebarOpen(false);
+              setDesktopSidebarMode(null);
+            }
+          }}
           onNewChat={async () => {
-            const response = await fetch("/api/chats", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ selectedModel }),
-            });
-
-            if (!response.ok) {
-              toast.error("Failed to create a new chat.");
-              return;
-            }
-
-            const data: { chat: ChatListItem } = await response.json();
-            router.push(`/chat/${data.chat.id}`);
+            router.push("/chat");
           }}
-          onRenameChat={async (targetChatId, title) => {
-            const response = await fetch(`/api/chats/${targetChatId}`, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ action: "rename", title }),
-            });
-
-            if (!response.ok) {
-              toast.error("Failed to rename chat.");
-              return;
-            }
-
-            await refreshChatLists();
-          }}
-          onToggleArchive={async (targetChatId, archived) => {
-            const response = await fetch(`/api/chats/${targetChatId}`, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ action: archived ? "archive" : "unarchive" }),
-            });
-
-            if (!response.ok) {
-              toast.error(`Failed to ${archived ? "archive" : "unarchive"} chat.`);
-              return;
-            }
-
-            if (archived && targetChatId === chatId) {
-              router.push("/chat");
-              return;
-            }
-
-            await refreshChatLists();
-          }}
+          onRenameChat={handleRenameChat}
+          onToggleArchive={handleToggleArchive}
+          onDeleteChat={handleDeleteChat}
         />
       </div>
 
       <div
         className={cn(
           "fixed inset-0 z-50 md:hidden transition-opacity",
-          isSidebarOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none",
+          isMobileSidebarOpen
+            ? "opacity-100 pointer-events-auto"
+            : "opacity-0 pointer-events-none",
         )}
       >
         <button
           type="button"
           className="absolute inset-0 bg-black/40"
-          onClick={() => setIsSidebarOpen(false)}
+          onClick={() => setIsMobileSidebarOpen(false)}
           aria-label="Close sidebar"
         />
         <div className="absolute left-0 top-0 h-full w-72">
@@ -167,56 +275,23 @@ export default function ChatWorkspace({
             activeChats={activeChats}
             archivedChats={archivedChats}
             currentChatId={chatId}
-            onNavigate={() => setIsSidebarOpen(false)}
+            onNavigate={() => setIsMobileSidebarOpen(false)}
             onNewChat={async () => {
-              const response = await fetch("/api/chats", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ selectedModel }),
-              });
-
-              if (!response.ok) {
-                toast.error("Failed to create a new chat.");
-                return;
-              }
-
-              const data: { chat: ChatListItem } = await response.json();
-              setIsSidebarOpen(false);
-              router.push(`/chat/${data.chat.id}`);
+              setIsMobileSidebarOpen(false);
+              router.push("/chat");
             }}
-            onRenameChat={async (targetChatId, title) => {
-              const response = await fetch(`/api/chats/${targetChatId}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ action: "rename", title }),
-              });
-
-              if (!response.ok) {
-                toast.error("Failed to rename chat.");
-                return;
-              }
-
-              await refreshChatLists();
-            }}
+            onRenameChat={handleRenameChat}
             onToggleArchive={async (targetChatId, archived) => {
-              const response = await fetch(`/api/chats/${targetChatId}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ action: archived ? "archive" : "unarchive" }),
-              });
-
-              if (!response.ok) {
-                toast.error(`Failed to ${archived ? "archive" : "unarchive"} chat.`);
-                return;
-              }
-
+              await handleToggleArchive(targetChatId, archived);
               if (archived && targetChatId === chatId) {
-                setIsSidebarOpen(false);
-                router.push("/chat");
-                return;
+                setIsMobileSidebarOpen(false);
               }
-
-              await refreshChatLists();
+            }}
+            onDeleteChat={async (targetChatId) => {
+              await handleDeleteChat(targetChatId);
+              if (targetChatId === chatId) {
+                setIsMobileSidebarOpen(false);
+              }
             }}
           />
         </div>
@@ -228,8 +303,25 @@ export default function ChatWorkspace({
             <button
               type="button"
               className="md:hidden inline-flex items-center justify-center rounded-md border border-zinc-300 dark:border-zinc-700 size-8"
-              onClick={() => setIsSidebarOpen(true)}
+              onClick={() => setIsMobileSidebarOpen(true)}
               aria-label="Open sidebar"
+            >
+              <Menu className="size-4" />
+            </button>
+            <button
+              type="button"
+              className="hidden md:inline-flex items-center justify-center rounded-md border border-zinc-300 dark:border-zinc-700 size-8"
+              onClick={() => {
+                if (isDesktopSidebarOpen) {
+                  setIsDesktopSidebarOpen(false);
+                  setDesktopSidebarMode(null);
+                  return;
+                }
+
+                setDesktopSidebarMode("manual");
+                setIsDesktopSidebarOpen(true);
+              }}
+              aria-label="Toggle sidebar"
             >
               <Menu className="size-4" />
             </button>
@@ -262,7 +354,9 @@ export default function ChatWorkspace({
         )}
 
         <form
-          onSubmit={handleFormSubmit}
+          onSubmit={(e) => {
+            void handleFormSubmit(e);
+          }}
           className="pb-6 bg-white dark:bg-black w-full max-w-3xl mx-auto px-4"
         >
           <Textarea

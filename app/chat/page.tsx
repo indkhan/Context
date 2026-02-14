@@ -1,6 +1,9 @@
 import { defaultModel, modelID } from "@/ai/providers";
+import ChatWorkspace from "@/components/chat-workspace";
 import { prisma } from "@/lib/prisma";
 import { getOrCreateProfile, getOrCreateUserFromClerk } from "@/lib/server/auth-user";
+import { toChatListItem } from "@/lib/server/chat-mappers";
+import type { ChatListItem } from "@/lib/types/chat";
 import { redirect } from "next/navigation";
 
 export default async function ChatLandingPage() {
@@ -9,32 +12,32 @@ export default async function ChatLandingPage() {
     redirect("/");
   }
 
-  const latestChat = await prisma.chat.findFirst({
-    where: { userId: appUser.id, archived: false },
-    orderBy: { updatedAt: "desc" },
-  });
+  const [profile, chats] = await Promise.all([
+    getOrCreateProfile(appUser.id),
+    prisma.chat.findMany({
+      where: { userId: appUser.id },
+      orderBy: { updatedAt: "desc" },
+    }),
+  ]);
 
-  if (latestChat) {
-    redirect(`/chat/${latestChat.id}`);
-  }
+  const isActiveChat = (item: { archived: boolean }) => !item.archived;
+  const isArchivedChat = (item: { archived: boolean }) => item.archived;
 
-  const latestAnyChat = await prisma.chat.findFirst({
-    where: { userId: appUser.id },
-    orderBy: { updatedAt: "desc" },
-  });
+  const activeChats: ChatListItem[] = chats
+    .filter(isActiveChat)
+    .map(toChatListItem);
 
-  if (latestAnyChat) {
-    redirect(`/chat/${latestAnyChat.id}`);
-  }
+  const archivedChats: ChatListItem[] = chats
+    .filter(isArchivedChat)
+    .map(toChatListItem);
 
-  const profile = await getOrCreateProfile(appUser.id);
-
-  const chat = await prisma.chat.create({
-    data: {
-      userId: appUser.id,
-      selectedModel: (profile.defaultModel || defaultModel) as modelID,
-    },
-  });
-
-  redirect(`/chat/${chat.id}`);
+  return (
+    <ChatWorkspace
+      chatId={null}
+      initialMessages={[]}
+      initialSelectedModel={(profile.defaultModel || defaultModel) as modelID}
+      initialActiveChats={activeChats}
+      initialArchivedChats={archivedChats}
+    />
+  );
 }
