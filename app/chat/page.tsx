@@ -37,6 +37,7 @@ async function ChatLandingContent({ userId }: { userId: string }) {
       initialSelectedModel={(profile.defaultModel || defaultModel) as modelID}
       initialActiveChats={activeChats}
       initialArchivedChats={archivedChats}
+      initialChatDetail={null}
     />
   );
 }

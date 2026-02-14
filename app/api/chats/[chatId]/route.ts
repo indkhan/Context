@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAppUser, requireOwnedChat } from "@/lib/server/auth-user";
 import { toChatDetail, toChatListItem } from "@/lib/server/chat-mappers";
 import { patchChatRequestSchema } from "@/lib/server/validators";
+import type { ChatDetailResponse } from "@/lib/chat-detail";
 import { z } from "zod";
 
 type RouteParams = {
@@ -31,9 +32,8 @@ export async function GET(_: Request, { params }: RouteParams) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    console.error(error);
-    return Response.json({ error: "Failed to load chat" }, { status: 500 });
-  }
+  const payload: ChatDetailResponse = { chat: toChatDetail(chat) };
+  return Response.json(payload);
 }
 
 export async function PATCH(req: Request, { params }: RouteParams) {

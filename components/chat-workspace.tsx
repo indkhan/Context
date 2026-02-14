@@ -9,11 +9,19 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserButton } from "@clerk/nextjs";
-import type { ChatListItem } from "@/lib/types/chat";
 import { Messages } from "@/components/messages";
 import { ProjectOverview } from "@/components/project-overview";
 import { Textarea } from "@/components/textarea";
 import { ChatSidebar } from "@/components/chat-sidebar";
+import {
+  cacheChatLists,
+  getCachedChatDetail,
+  removeCachedChat,
+  setCachedChatDetail,
+  upsertCachedChatMetadata,
+} from "@/lib/chat-cache";
+import { toCanonicalChatDetail, type ChatDetailResponse } from "@/lib/chat-detail";
+import type { ChatDetail, ChatListItem } from "@/lib/types/chat";
 import { cn } from "@/lib/utils";
 
 type ChatWorkspaceProps = {
@@ -22,6 +30,7 @@ type ChatWorkspaceProps = {
   initialSelectedModel: modelID;
   initialActiveChats: ChatListItem[];
   initialArchivedChats: ChatListItem[];
+  initialChatDetail: ChatDetail | null;
 };
 
 function getLatestAssistantChunkSignature(messages: UIMessage[]): string {
@@ -53,6 +62,7 @@ export default function ChatWorkspace({
   initialSelectedModel,
   initialActiveChats,
   initialArchivedChats,
+  initialChatDetail,
 }: ChatWorkspaceProps) {
   const router = useRouter();
   const [input, setInput] = useState("");
@@ -112,6 +122,24 @@ export default function ChatWorkspace({
     setChatOrder((prev) => prev.filter((id) => id !== targetChatId));
   }, []);
 
+  useEffect(() => {
+    cacheChatLists(initialActiveChats, initialArchivedChats);
+  }, [initialActiveChats, initialArchivedChats]);
+
+  useEffect(() => {
+    if (initialChatDetail) {
+      setCachedChatDetail(initialChatDetail);
+    }
+  }, [initialChatDetail]);
+
+  const optimisticInitialMessages = useMemo(() => {
+    if (!chatId) {
+      return initialMessages;
+    }
+
+    return getCachedChatDetail(chatId)?.messages ?? initialMessages;
+  }, [chatId, initialMessages]);
+
   const refreshChatLists = useCallback(async () => {
     const response = await fetch("/api/chats", { cache: "no-store" });
     if (!response.ok) {
@@ -120,28 +148,15 @@ export default function ChatWorkspace({
 
     const data: { active: ChatListItem[]; archived: ChatListItem[] } =
       await response.json();
-    const merged = [...data.active, ...data.archived];
-    setChatStore(Object.fromEntries(merged.map((chat) => [chat.id, chat])));
-    setChatOrder(merged.map((chat) => chat.id));
+
+    cacheChatLists(data.active, data.archived);
+    setActiveChats(data.active);
+    setArchivedChats(data.archived);
   }, []);
 
-  useEffect(() => {
-    const syncLists = () => {
-      void refreshChatLists();
-    };
-
-    const interval = window.setInterval(syncLists, 60000);
-    window.addEventListener("focus", syncLists);
-
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener("focus", syncLists);
-    };
-  }, [refreshChatLists]);
-
-  const { sendMessage, messages, status, stop } = useChat({
+  const { sendMessage, messages, setMessages, status, stop } = useChat({
     id: chatId ?? "draft-chat",
-    messages: initialMessages,
+    messages: optimisticInitialMessages,
     onFinish: async () => {
       if (!chatId && pendingCreatedChatIdRef.current) {
         router.replace(`/chat/${pendingCreatedChatIdRef.current}`);
@@ -160,24 +175,58 @@ export default function ChatWorkspace({
     },
   });
 
-  const isLoading = status === "streaming" || status === "submitted";
-
   useEffect(() => {
-    if (status !== "streaming") {
-      previousAssistantChunkRef.current = getLatestAssistantChunkSignature(messages);
+    if (!chatId) {
       return;
     }
 
-    const latestAssistantChunk = getLatestAssistantChunkSignature(messages);
-    if (
-      latestAssistantChunk.length > 0 &&
-      latestAssistantChunk !== previousAssistantChunkRef.current
-    ) {
-      setScrollTrigger((current) => current + 1);
+    const cached = getCachedChatDetail(chatId);
+    if (cached) {
+      setMessages(cached.messages);
     }
 
-    previousAssistantChunkRef.current = latestAssistantChunk;
-  }, [messages, status]);
+    const sync = async () => {
+      const response = await fetch(`/api/chats/${chatId}`, { cache: "no-store" });
+      if (!response.ok) {
+        return;
+      }
+
+      const payload: ChatDetailResponse = await response.json();
+      const chatDetail = toCanonicalChatDetail(payload);
+      setCachedChatDetail(chatDetail);
+      setMessages(chatDetail.messages);
+    };
+
+    void sync();
+  }, [chatId, setMessages]);
+
+  const prefetchChat = useCallback(
+    (targetChatId: string) => {
+      const href = `/chat/${targetChatId}`;
+      router.prefetch(href);
+
+      if (getCachedChatDetail(targetChatId)) {
+        return;
+      }
+
+      void fetch(`/api/chats/${targetChatId}`, { cache: "no-store" })
+        .then(async (response) => {
+          if (!response.ok) {
+            return;
+          }
+
+          const payload: ChatDetailResponse = await response.json();
+          setCachedChatDetail(toCanonicalChatDetail(payload));
+        })
+        .catch(() => {
+          // Swallow prefetch errors.
+        });
+    },
+    [router],
+  );
+
+  const isLoading =
+    status === "streaming" || status === "submitted" || isCreatingFromDraft;
 
   const currentTitle = useMemo(() => {
     if (!chatId) {
@@ -223,8 +272,11 @@ export default function ChatWorkspace({
 
       const data: { chat: ChatListItem } = await response.json();
       pendingCreatedChatIdRef.current = data.chat.id;
-      removeChat(optimisticId);
-      mergeChat(data.chat);
+      upsertCachedChatMetadata(data.chat);
+      setActiveChats((prev) => [
+        data.chat,
+        ...prev.filter((item) => item.id !== data.chat.id),
+      ]);
       return data.chat.id;
     } finally {
       setIsCreatingFromDraft(false);
@@ -327,7 +379,8 @@ export default function ChatWorkspace({
       }
 
       const data: { chat: ChatListItem } = await response.json();
-      mergeChat(data.chat);
+      upsertCachedChatMetadata(data.chat);
+      await refreshChatLists();
     },
     [chatStore, mergeChat],
   );
@@ -353,7 +406,7 @@ export default function ChatWorkspace({
       }
 
       const data: { chat: ChatListItem } = await response.json();
-      mergeChat(data.chat);
+      upsertCachedChatMetadata(data.chat);
 
       if (archived && targetChatId === chatId) {
         router.push("/chat");
@@ -380,6 +433,8 @@ export default function ChatWorkspace({
         toast.error("Failed to delete chat.");
         return;
       }
+
+      removeCachedChat(targetChatId);
 
       if (targetChatId === chatId) {
         router.push("/chat");
@@ -424,6 +479,7 @@ export default function ChatWorkspace({
               setDesktopSidebarMode(null);
             }
           }}
+          onPrefetchChat={prefetchChat}
           onNewChat={async () => {
             router.push("/chat");
           }}
@@ -453,6 +509,7 @@ export default function ChatWorkspace({
             archivedChats={archivedChats}
             currentChatId={chatId}
             onNavigate={() => setIsMobileSidebarOpen(false)}
+            onPrefetchChat={prefetchChat}
             onNewChat={async () => {
               setIsMobileSidebarOpen(false);
               router.push("/chat");
