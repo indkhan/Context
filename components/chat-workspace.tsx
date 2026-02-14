@@ -6,7 +6,7 @@ import type { UIMessage } from "ai";
 import { Menu, Settings } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserButton } from "@clerk/nextjs";
 import type { ChatListItem } from "@/lib/types/chat";
@@ -23,6 +23,29 @@ type ChatWorkspaceProps = {
   initialActiveChats: ChatListItem[];
   initialArchivedChats: ChatListItem[];
 };
+
+function getLatestAssistantChunkSignature(messages: UIMessage[]): string {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i];
+    if (message.role !== "assistant") {
+      continue;
+    }
+
+    return (
+      message.parts
+        ?.map((part) => {
+          if (part.type === "text") {
+            return `text:${part.text}`;
+          }
+
+          return part.type;
+        })
+        .join("|") ?? ""
+    );
+  }
+
+  return "";
+}
 
 export default function ChatWorkspace({
   chatId,
@@ -42,7 +65,9 @@ export default function ChatWorkspace({
   const [activeChats, setActiveChats] = useState<ChatListItem[]>(initialActiveChats);
   const [archivedChats, setArchivedChats] = useState<ChatListItem[]>(initialArchivedChats);
   const [isCreatingFromDraft, setIsCreatingFromDraft] = useState(false);
+  const [scrollTrigger, setScrollTrigger] = useState(0);
   const pendingCreatedChatIdRef = useRef<string | null>(null);
+  const previousAssistantChunkRef = useRef("");
 
   const refreshChatLists = useCallback(async () => {
     const response = await fetch("/api/chats", { cache: "no-store" });
@@ -80,6 +105,23 @@ export default function ChatWorkspace({
 
   const isLoading =
     status === "streaming" || status === "submitted" || isCreatingFromDraft;
+
+  useEffect(() => {
+    if (status !== "streaming") {
+      previousAssistantChunkRef.current = getLatestAssistantChunkSignature(messages);
+      return;
+    }
+
+    const latestAssistantChunk = getLatestAssistantChunkSignature(messages);
+    if (
+      latestAssistantChunk.length > 0 &&
+      latestAssistantChunk !== previousAssistantChunkRef.current
+    ) {
+      setScrollTrigger((current) => current + 1);
+    }
+
+    previousAssistantChunkRef.current = latestAssistantChunk;
+  }, [messages, status]);
 
   const currentTitle = useMemo(() => {
     if (!chatId) {
@@ -350,7 +392,12 @@ export default function ChatWorkspace({
             </div>
           </div>
         ) : (
-          <Messages messages={messages} isLoading={isLoading} status={status} />
+          <Messages
+            messages={messages}
+            isLoading={isLoading}
+            status={status}
+            scrollTrigger={scrollTrigger}
+          />
         )}
 
         <form
