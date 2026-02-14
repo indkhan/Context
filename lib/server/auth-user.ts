@@ -25,6 +25,15 @@ type ProfileRecord = {
   updatedAt: Date;
 };
 
+type SessionUserIdentity = {
+  clerkUserId: string;
+  email: string | null;
+  name: string | null;
+  imageUrl: string | null;
+};
+
+const USER_SYNC_TTL_MS = 1000 * 60 * 15;
+
 function asStringOrNull(value: unknown): string | null {
   if (typeof value !== "string") {
     return null;
@@ -98,51 +107,128 @@ function getImageFromSessionClaims(sessionClaims: unknown): string | null {
   );
 }
 
-export async function getOrCreateUserFromClerk(): Promise<AppUser | null> {
+function isUserRecordStale(updatedAt: Date): boolean {
+  return Date.now() - updatedAt.getTime() >= USER_SYNC_TTL_MS;
+}
+
+function getIdentityNeedsData(identity: SessionUserIdentity, existing: AppUser): boolean {
+  return (
+    (!existing.email && Boolean(identity.email)) ||
+    (!existing.name && Boolean(identity.name)) ||
+    (!existing.imageUrl && Boolean(identity.imageUrl))
+  );
+}
+
+function mergeIdentityWithClerkProfile(
+  identity: SessionUserIdentity,
+  clerk: Awaited<ReturnType<typeof currentUser>> | null,
+): SessionUserIdentity {
+  if (!clerk) {
+    return identity;
+  }
+
+  const email =
+    clerk.emailAddresses.find((item) => item.id === clerk.primaryEmailAddressId)
+      ?.emailAddress ??
+    clerk.emailAddresses[0]?.emailAddress ??
+    identity.email;
+
+  return {
+    clerkUserId: identity.clerkUserId,
+    email: email ?? null,
+    name: clerk.fullName ?? identity.name,
+    imageUrl: clerk.imageUrl ?? identity.imageUrl,
+  };
+}
+
+function hasIdentityDiff(identity: SessionUserIdentity, existing: AppUser): boolean {
+  return (
+    identity.email !== existing.email ||
+    identity.name !== existing.name ||
+    identity.imageUrl !== existing.imageUrl
+  );
+}
+
+export async function getSessionUserIdentity(): Promise<SessionUserIdentity | null> {
   const { userId: clerkUserId, sessionClaims } = await auth();
   if (!clerkUserId) {
     return null;
   }
 
-  let clerk: Awaited<ReturnType<typeof currentUser>> | null = null;
-  try {
-    clerk = await currentUser();
-  } catch (error) {
-    console.warn(
-      "Failed to fetch Clerk profile via currentUser(); falling back to session claims.",
-      error,
-    );
+  return {
+    clerkUserId,
+    email: getEmailFromSessionClaims(sessionClaims),
+    name: getNameFromSessionClaims(sessionClaims),
+    imageUrl: getImageFromSessionClaims(sessionClaims),
+  };
+}
+
+export async function syncUserRecordIfNeeded(
+  identity: SessionUserIdentity | null,
+  options?: { enrichFromClerk?: boolean },
+): Promise<AppUser | null> {
+  if (!identity) {
+    return null;
   }
 
-  const primaryEmail =
-    clerk?.emailAddresses.find(
-      (email) => email.id === clerk.primaryEmailAddressId,
-    )?.emailAddress ??
-    clerk?.emailAddresses[0]?.emailAddress ??
-    getEmailFromSessionClaims(sessionClaims) ??
-    null;
+  const existing = await prisma.user.findUnique({
+    where: { clerkUserId: identity.clerkUserId },
+  });
 
-  const fullName = clerk?.fullName ?? getNameFromSessionClaims(sessionClaims);
-  const imageUrl = clerk?.imageUrl ?? getImageFromSessionClaims(sessionClaims);
+  if (!existing) {
+    return prisma.user.create({
+      data: {
+        clerkUserId: identity.clerkUserId,
+        email: identity.email,
+        name: identity.name,
+        imageUrl: identity.imageUrl,
+      },
+    });
+  }
 
-  return prisma.user.upsert({
-    where: { clerkUserId },
-    create: {
-      clerkUserId,
-      email: primaryEmail,
-      name: fullName,
-      imageUrl,
-    },
-    update: {
-      email: primaryEmail,
-      name: fullName,
-      imageUrl,
+  const stale = isUserRecordStale(existing.updatedAt);
+  const shouldSync = stale || getIdentityNeedsData(identity, existing);
+
+  if (!shouldSync) {
+    return existing;
+  }
+
+  let nextIdentity = identity;
+
+  if (options?.enrichFromClerk) {
+    try {
+      const clerk = await currentUser();
+      nextIdentity = mergeIdentityWithClerkProfile(identity, clerk);
+    } catch (error) {
+      console.warn(
+        "Failed to fetch Clerk profile via currentUser(); falling back to session claims.",
+        error,
+      );
+    }
+  }
+
+  if (!hasIdentityDiff(nextIdentity, existing) && !stale) {
+    return existing;
+  }
+
+  return prisma.user.update({
+    where: { id: existing.id },
+    data: {
+      email: nextIdentity.email,
+      name: nextIdentity.name,
+      imageUrl: nextIdentity.imageUrl,
     },
   });
 }
 
+export async function getOrCreateUserFromClerk(): Promise<AppUser | null> {
+  const identity = await getSessionUserIdentity();
+  return syncUserRecordIfNeeded(identity, { enrichFromClerk: true });
+}
+
 export async function requireAppUser(): Promise<AppUser> {
-  const user = await getOrCreateUserFromClerk();
+  const identity = await getSessionUserIdentity();
+  const user = await syncUserRecordIfNeeded(identity, { enrichFromClerk: true });
   if (!user) {
     throw new Error("UNAUTHORIZED");
   }

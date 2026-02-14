@@ -49,7 +49,12 @@ export default function Chat() {
           <ProjectOverview />
         </div>
       ) : (
-        <Messages messages={messages} isLoading={isLoading} status={status} />
+        <Messages
+          messages={messages}
+          isLoading={isLoading}
+          status={status}
+          scrollTrigger={messages.length}
+        />
       )}
       <form
         onSubmit={handleFormSubmit}

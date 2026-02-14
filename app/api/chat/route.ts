@@ -3,33 +3,42 @@ import { weatherTool } from "@/ai/tools";
 import { convertToModelMessages, stepCountIs, streamText, UIMessage } from "ai";
 import { prisma } from "@/lib/prisma";
 import { getOrCreateProfile, getOrCreateUserFromClerk, requireOwnedChat } from "@/lib/server/auth-user";
+import { toChatListItem } from "@/lib/server/chat-mappers";
 import { generateChatTitleFromMessage } from "@/lib/server/chat-title";
 import { decryptString } from "@/lib/server/crypto";
-import { extractContentText, serializeParts, toMessageRole } from "@/lib/server/message-utils";
+import {
+  extractContentText,
+  serializeParts,
+  toMessageRole,
+} from "@/lib/server/message-utils";
 import { postChatRequestSchema } from "@/lib/server/validators";
 import { z } from "zod";
 
-// Allow streaming responses up to 30 seconds
 export const maxDuration = 30;
 
 export async function POST(req: Request) {
   try {
-    const appUser = await getOrCreateUserFromClerk();
-    if (!appUser) {
-      return new Response("Unauthorized", { status: 401 });
-    }
-
+    const appUser = await requireAppUser();
     const parsed = postChatRequestSchema.parse(await req.json());
     const { chatId, messages, selectedModel } = parsed as {
-      chatId: string;
+      chatId?: string;
       messages: UIMessage[];
       selectedModel: modelID;
     };
 
-    const chat = await requireOwnedChat(appUser.id, chatId);
     const profile = await getOrCreateProfile(appUser.id);
+    const chat = chatId
+      ? await requireOwnedChat(appUser.id, chatId)
+      : await prisma.chat.create({
+          data: {
+            userId: appUser.id,
+            selectedModel,
+          },
+        });
 
-    const latestUserMessage = [...messages].reverse().find((message) => message.role === "user");
+    const latestUserMessage = [...messages]
+      .reverse()
+      .find((message) => message.role === "user");
 
     if (latestUserMessage) {
       await prisma.message.upsert({
@@ -57,7 +66,7 @@ export async function POST(req: Request) {
         ? generateChatTitleFromMessage(extractContentText(latestUserMessage))
         : null);
 
-    await prisma.chat.update({
+    const persistedChat = await prisma.chat.update({
       where: { id: chat.id },
       data: {
         selectedModel,
@@ -80,7 +89,7 @@ export async function POST(req: Request) {
       model: resolveLanguageModel(selectedModel, userApiKey),
       system: profile.defaultSystemPrompt || "You are a helpful assistant.",
       messages: convertToModelMessages(messages),
-      stopWhen: stepCountIs(5), // enable multi-step agentic flow
+      stopWhen: stepCountIs(5),
       tools: {
         getWeather: weatherTool,
       },
@@ -92,6 +101,16 @@ export async function POST(req: Request) {
     return result.toUIMessageStreamResponse({
       originalMessages: messages,
       sendReasoning: true,
+      messageMetadata: ({ part }) => {
+        if (part.type === "start") {
+          return {
+            chatId: chat.id,
+            chat: toChatListItem(persistedChat),
+          };
+        }
+
+        return undefined;
+      },
       onFinish: async ({ responseMessage }) => {
         if (responseMessage.role !== "assistant") {
           return;
@@ -133,6 +152,10 @@ export async function POST(req: Request) {
       },
     });
   } catch (error) {
+    if (error instanceof Error && error.message === "UNAUTHORIZED") {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     if (error instanceof z.ZodError) {
       return Response.json(
         { error: "Invalid request payload", details: error.flatten() },

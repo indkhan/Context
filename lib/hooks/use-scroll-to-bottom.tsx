@@ -1,32 +1,123 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
-export function useScrollToBottom(): [
-  RefObject<HTMLDivElement>,
-  RefObject<HTMLDivElement>,
-] {
+type ChatStatus = "error" | "submitted" | "streaming" | "ready";
+
+type UseScrollToBottomOptions = {
+  status: ChatStatus;
+  scrollTrigger: number;
+  bottomThreshold?: number;
+};
+
+type UseScrollToBottomResult = {
+  containerRef: RefObject<HTMLDivElement | null>;
+  endRef: RefObject<HTMLDivElement | null>;
+  isNearBottom: boolean;
+  showJumpToLatest: boolean;
+  scrollToLatest: () => void;
+};
+
+export function useScrollToBottom({
+  status,
+  scrollTrigger,
+  bottomThreshold = 120,
+}: UseScrollToBottomOptions): UseScrollToBottomResult {
   const containerRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const [isNearBottom, setIsNearBottom] = useState(true);
+  const isNearBottomRef = useRef(true);
+  const rafIdRef = useRef<number | null>(null);
+  const pendingBehaviorRef = useRef<ScrollBehavior>("auto");
+
+  const updateNearBottomState = useCallback(() => {
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    const nextIsNearBottom = distanceFromBottom <= bottomThreshold;
+
+    if (nextIsNearBottom !== isNearBottomRef.current) {
+      isNearBottomRef.current = nextIsNearBottom;
+      setIsNearBottom(nextIsNearBottom);
+    }
+  }, [bottomThreshold]);
+
+  const scheduleScrollToLatest = useCallback((behavior: ScrollBehavior) => {
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+
+    pendingBehaviorRef.current = behavior;
+
+    if (rafIdRef.current !== null) {
+      return;
+    }
+
+    rafIdRef.current = requestAnimationFrame(() => {
+      rafIdRef.current = null;
+      const targetContainer = containerRef.current;
+      if (!targetContainer) {
+        return;
+      }
+
+      targetContainer.scrollTo({
+        top: targetContainer.scrollHeight,
+        behavior: pendingBehaviorRef.current,
+      });
+    });
+  }, []);
 
   useEffect(() => {
     const container = containerRef.current;
-    const end = endRef.current;
-
-    if (container && end) {
-      const observer = new MutationObserver(() => {
-        end.scrollIntoView({ behavior: 'instant', block: 'end' });
-      });
-
-      observer.observe(container, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        characterData: true,
-      });
-
-      return () => observer.disconnect();
+    if (!container) {
+      return;
     }
+
+    updateNearBottomState();
+
+    const onScroll = () => {
+      updateNearBottomState();
+    };
+
+    container.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+
+    return () => {
+      container.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [updateNearBottomState]);
+
+  useEffect(() => {
+    if (!isNearBottomRef.current) {
+      return;
+    }
+
+    scheduleScrollToLatest(status === "streaming" ? "auto" : "smooth");
+  }, [scheduleScrollToLatest, scrollTrigger, status]);
+
+  useEffect(() => {
+    return () => {
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+      }
+    };
   }, []);
 
-  // @ts-expect-error error
-  return [containerRef, endRef];
+  const scrollToLatest = useCallback(() => {
+    isNearBottomRef.current = true;
+    setIsNearBottom(true);
+    scheduleScrollToLatest("smooth");
+  }, [scheduleScrollToLatest]);
+
+  return {
+    containerRef,
+    endRef,
+    isNearBottom,
+    showJumpToLatest: !isNearBottom,
+    scrollToLatest,
+  };
 }

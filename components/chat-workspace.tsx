@@ -24,6 +24,29 @@ type ChatWorkspaceProps = {
   initialArchivedChats: ChatListItem[];
 };
 
+function getLatestAssistantChunkSignature(messages: UIMessage[]): string {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i];
+    if (message.role !== "assistant") {
+      continue;
+    }
+
+    return (
+      message.parts
+        ?.map((part) => {
+          if (part.type === "text") {
+            return `text:${part.text}`;
+          }
+
+          return part.type;
+        })
+        .join("|") ?? ""
+    );
+  }
+
+  return "";
+}
+
 export default function ChatWorkspace({
   chatId,
   initialMessages,
@@ -49,6 +72,7 @@ export default function ChatWorkspace({
   ].map((chat) => chat.id));
   const [isCreatingFromDraft, setIsCreatingFromDraft] = useState(false);
   const pendingCreatedChatIdRef = useRef<string | null>(null);
+  const optimisticDraftChatIdRef = useRef<string | null>(null);
 
   const activeChats = useMemo(
     () => chatOrder
@@ -136,8 +160,24 @@ export default function ChatWorkspace({
     },
   });
 
-  const isLoading =
-    status === "streaming" || status === "submitted" || isCreatingFromDraft;
+  const isLoading = status === "streaming" || status === "submitted";
+
+  useEffect(() => {
+    if (status !== "streaming") {
+      previousAssistantChunkRef.current = getLatestAssistantChunkSignature(messages);
+      return;
+    }
+
+    const latestAssistantChunk = getLatestAssistantChunkSignature(messages);
+    if (
+      latestAssistantChunk.length > 0 &&
+      latestAssistantChunk !== previousAssistantChunkRef.current
+    ) {
+      setScrollTrigger((current) => current + 1);
+    }
+
+    previousAssistantChunkRef.current = latestAssistantChunk;
+  }, [messages, status]);
 
   const currentTitle = useMemo(() => {
     if (!chatId) {
@@ -198,22 +238,73 @@ export default function ChatWorkspace({
       return;
     }
 
-    const targetChatId = await ensureChatId();
-    if (!targetChatId) {
-      return;
+    if (!chatId && !pendingCreatedChatIdRef.current && !optimisticDraftChatIdRef.current) {
+      const optimisticChatId = `draft-${Date.now()}`;
+      optimisticDraftChatIdRef.current = optimisticChatId;
+      setActiveChats((prev) => [
+        {
+          id: optimisticChatId,
+          title: "New Chat",
+          selectedModel,
+          archived: false,
+          updatedAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+        },
+        ...prev.filter((item) => item.id !== optimisticChatId),
+      ]);
     }
 
     sendMessage(
       { text: trimmedInput },
       {
         body: {
-          chatId: targetChatId,
+          chatId: chatId ?? pendingCreatedChatIdRef.current ?? undefined,
           selectedModel,
         },
       },
     );
     setInput("");
   };
+
+
+  useEffect(() => {
+    if (chatId || pendingCreatedChatIdRef.current) {
+      return;
+    }
+
+    const assistantMessageWithMetadata = [...messages]
+      .reverse()
+      .find((message) => message.role === "assistant" && message.metadata);
+
+    if (!assistantMessageWithMetadata || typeof assistantMessageWithMetadata.metadata !== "object") {
+      return;
+    }
+
+    const metadata = assistantMessageWithMetadata.metadata as {
+      chatId?: string;
+      chat?: ChatListItem;
+    };
+
+    if (!metadata.chatId) {
+      return;
+    }
+
+    pendingCreatedChatIdRef.current = metadata.chatId;
+
+    if (metadata.chat) {
+      setActiveChats((prev) => [
+        metadata.chat,
+        ...prev.filter(
+          (item) =>
+            item.id !== metadata.chatId &&
+            item.id !== optimisticDraftChatIdRef.current,
+        ),
+      ]);
+      optimisticDraftChatIdRef.current = null;
+    }
+
+    router.replace(`/chat/${metadata.chatId}`);
+  }, [chatId, messages, router]);
 
   const handleRenameChat = useCallback(
     async (targetChatId: string, title: string) => {
@@ -436,7 +527,12 @@ export default function ChatWorkspace({
             </div>
           </div>
         ) : (
-          <Messages messages={messages} isLoading={isLoading} status={status} />
+          <Messages
+            messages={messages}
+            isLoading={isLoading}
+            status={status}
+            scrollTrigger={scrollTrigger}
+          />
         )}
 
         <form
