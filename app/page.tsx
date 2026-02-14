@@ -1,11 +1,11 @@
 import { Header } from "@/components/header";
-import { getOrCreateUserFromClerk } from "@/lib/server/auth-user";
+import { getSessionUserIdentity } from "@/lib/server/auth-user";
 import { redirect } from "next/navigation";
 
 export default async function Page() {
-  const appUser = await getOrCreateUserFromClerk();
+  const identity = await getSessionUserIdentity();
 
-  if (appUser) {
+  if (identity) {
     redirect("/chat");
   }
 

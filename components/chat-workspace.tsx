@@ -33,6 +33,29 @@ type ChatWorkspaceProps = {
   initialChatDetail: ChatDetail | null;
 };
 
+function getLatestAssistantChunkSignature(messages: UIMessage[]): string {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i];
+    if (message.role !== "assistant") {
+      continue;
+    }
+
+    return (
+      message.parts
+        ?.map((part) => {
+          if (part.type === "text") {
+            return `text:${part.text}`;
+          }
+
+          return part.type;
+        })
+        .join("|") ?? ""
+    );
+  }
+
+  return "";
+}
+
 export default function ChatWorkspace({
   chatId,
   initialMessages,
@@ -49,10 +72,55 @@ export default function ChatWorkspace({
   const [desktopSidebarMode, setDesktopSidebarMode] = useState<
     "manual" | "hover" | null
   >(null);
-  const [activeChats, setActiveChats] = useState<ChatListItem[]>(initialActiveChats);
-  const [archivedChats, setArchivedChats] = useState<ChatListItem[]>(initialArchivedChats);
+  const [chatStore, setChatStore] = useState<Record<string, ChatListItem>>(() => {
+    const merged = [...initialActiveChats, ...initialArchivedChats];
+    return Object.fromEntries(merged.map((chat) => [chat.id, chat]));
+  });
+  const [chatOrder, setChatOrder] = useState<string[]>(() => [
+    ...initialActiveChats,
+    ...initialArchivedChats,
+  ].map((chat) => chat.id));
   const [isCreatingFromDraft, setIsCreatingFromDraft] = useState(false);
   const pendingCreatedChatIdRef = useRef<string | null>(null);
+  const optimisticDraftChatIdRef = useRef<string | null>(null);
+
+  const activeChats = useMemo(
+    () => chatOrder
+      .map((id) => chatStore[id])
+      .filter((item): item is ChatListItem => Boolean(item && !item.archived)),
+    [chatOrder, chatStore],
+  );
+
+  const archivedChats = useMemo(
+    () => chatOrder
+      .map((id) => chatStore[id])
+      .filter((item): item is ChatListItem => Boolean(item && item.archived)),
+    [chatOrder, chatStore],
+  );
+
+  const mergeChat = useCallback((chat: ChatListItem) => {
+    setChatStore((prev) => ({ ...prev, [chat.id]: chat }));
+    setChatOrder((prev) => {
+      if (prev.includes(chat.id)) {
+        return prev;
+      }
+
+      return [chat.id, ...prev];
+    });
+  }, []);
+
+  const removeChat = useCallback((targetChatId: string) => {
+    setChatStore((prev) => {
+      if (!prev[targetChatId]) {
+        return prev;
+      }
+
+      const next = { ...prev };
+      delete next[targetChatId];
+      return next;
+    });
+    setChatOrder((prev) => prev.filter((id) => id !== targetChatId));
+  }, []);
 
   useEffect(() => {
     cacheChatLists(initialActiveChats, initialArchivedChats);
@@ -90,7 +158,6 @@ export default function ChatWorkspace({
     id: chatId ?? "draft-chat",
     messages: optimisticInitialMessages,
     onFinish: async () => {
-      await refreshChatLists();
       if (!chatId && pendingCreatedChatIdRef.current) {
         router.replace(`/chat/${pendingCreatedChatIdRef.current}`);
       }
@@ -166,11 +233,8 @@ export default function ChatWorkspace({
       return "New Chat";
     }
 
-    const chat = [...activeChats, ...archivedChats].find(
-      (item) => item.id === chatId,
-    );
-    return chat?.title || "New Chat";
-  }, [activeChats, archivedChats, chatId]);
+    return chatStore[chatId]?.title || "New Chat";
+  }, [chatId, chatStore]);
 
   const ensureChatId = useCallback(async (): Promise<string | null> => {
     if (chatId) {
@@ -183,6 +247,17 @@ export default function ChatWorkspace({
 
     setIsCreatingFromDraft(true);
     try {
+      const optimisticId = `optimistic-${crypto.randomUUID()}`;
+      const now = new Date().toISOString();
+      mergeChat({
+        id: optimisticId,
+        title: "New Chat",
+        selectedModel,
+        archived: false,
+        createdAt: now,
+        updatedAt: now,
+      });
+
       const response = await fetch("/api/chats", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -190,6 +265,7 @@ export default function ChatWorkspace({
       });
 
       if (!response.ok) {
+        removeChat(optimisticId);
         toast.error("Failed to create a new chat.");
         return null;
       }
@@ -205,7 +281,7 @@ export default function ChatWorkspace({
     } finally {
       setIsCreatingFromDraft(false);
     }
-  }, [chatId, selectedModel]);
+  }, [chatId, mergeChat, removeChat, selectedModel]);
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -214,16 +290,27 @@ export default function ChatWorkspace({
       return;
     }
 
-    const targetChatId = await ensureChatId();
-    if (!targetChatId) {
-      return;
+    if (!chatId && !pendingCreatedChatIdRef.current && !optimisticDraftChatIdRef.current) {
+      const optimisticChatId = `draft-${Date.now()}`;
+      optimisticDraftChatIdRef.current = optimisticChatId;
+      setActiveChats((prev) => [
+        {
+          id: optimisticChatId,
+          title: "New Chat",
+          selectedModel,
+          archived: false,
+          updatedAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+        },
+        ...prev.filter((item) => item.id !== optimisticChatId),
+      ]);
     }
 
     sendMessage(
       { text: trimmedInput },
       {
         body: {
-          chatId: targetChatId,
+          chatId: chatId ?? pendingCreatedChatIdRef.current ?? undefined,
           selectedModel,
         },
       },
@@ -231,8 +318,54 @@ export default function ChatWorkspace({
     setInput("");
   };
 
+
+  useEffect(() => {
+    if (chatId || pendingCreatedChatIdRef.current) {
+      return;
+    }
+
+    const assistantMessageWithMetadata = [...messages]
+      .reverse()
+      .find((message) => message.role === "assistant" && message.metadata);
+
+    if (!assistantMessageWithMetadata || typeof assistantMessageWithMetadata.metadata !== "object") {
+      return;
+    }
+
+    const metadata = assistantMessageWithMetadata.metadata as {
+      chatId?: string;
+      chat?: ChatListItem;
+    };
+
+    if (!metadata.chatId) {
+      return;
+    }
+
+    pendingCreatedChatIdRef.current = metadata.chatId;
+
+    if (metadata.chat) {
+      setActiveChats((prev) => [
+        metadata.chat,
+        ...prev.filter(
+          (item) =>
+            item.id !== metadata.chatId &&
+            item.id !== optimisticDraftChatIdRef.current,
+        ),
+      ]);
+      optimisticDraftChatIdRef.current = null;
+    }
+
+    router.replace(`/chat/${metadata.chatId}`);
+  }, [chatId, messages, router]);
+
   const handleRenameChat = useCallback(
     async (targetChatId: string, title: string) => {
+      const previousChat = chatStore[targetChatId];
+      if (!previousChat) {
+        return;
+      }
+
+      mergeChat({ ...previousChat, title });
       const response = await fetch(`/api/chats/${targetChatId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -240,6 +373,7 @@ export default function ChatWorkspace({
       });
 
       if (!response.ok) {
+        mergeChat(previousChat);
         toast.error("Failed to rename chat.");
         return;
       }
@@ -248,11 +382,17 @@ export default function ChatWorkspace({
       upsertCachedChatMetadata(data.chat);
       await refreshChatLists();
     },
-    [refreshChatLists],
+    [chatStore, mergeChat],
   );
 
   const handleToggleArchive = useCallback(
     async (targetChatId: string, archived: boolean) => {
+      const previousChat = chatStore[targetChatId];
+      if (!previousChat) {
+        return;
+      }
+
+      mergeChat({ ...previousChat, archived });
       const response = await fetch(`/api/chats/${targetChatId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -260,6 +400,7 @@ export default function ChatWorkspace({
       });
 
       if (!response.ok) {
+        mergeChat(previousChat);
         toast.error(`Failed to ${archived ? "archive" : "unarchive"} chat.`);
         return;
       }
@@ -271,19 +412,24 @@ export default function ChatWorkspace({
         router.push("/chat");
         return;
       }
-
-      await refreshChatLists();
     },
-    [chatId, refreshChatLists, router],
+    [chatId, chatStore, mergeChat, router],
   );
 
   const handleDeleteChat = useCallback(
     async (targetChatId: string) => {
+      const previousChat = chatStore[targetChatId];
+      if (!previousChat) {
+        return;
+      }
+
+      removeChat(targetChatId);
       const response = await fetch(`/api/chats/${targetChatId}`, {
         method: "DELETE",
       });
 
       if (!response.ok) {
+        mergeChat(previousChat);
         toast.error("Failed to delete chat.");
         return;
       }
@@ -294,10 +440,8 @@ export default function ChatWorkspace({
         router.push("/chat");
         return;
       }
-
-      await refreshChatLists();
     },
-    [chatId, refreshChatLists, router],
+    [chatId, chatStore, mergeChat, removeChat, router],
   );
 
   return (
@@ -440,7 +584,12 @@ export default function ChatWorkspace({
             </div>
           </div>
         ) : (
-          <Messages messages={messages} isLoading={isLoading} status={status} />
+          <Messages
+            messages={messages}
+            isLoading={isLoading}
+            status={status}
+            scrollTrigger={scrollTrigger}
+          />
         )}
 
         <form
