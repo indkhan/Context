@@ -24,6 +24,29 @@ type ChatWorkspaceProps = {
   initialArchivedChats: ChatListItem[];
 };
 
+function getLatestAssistantChunkSignature(messages: UIMessage[]): string {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i];
+    if (message.role !== "assistant") {
+      continue;
+    }
+
+    return (
+      message.parts
+        ?.map((part) => {
+          if (part.type === "text") {
+            return `text:${part.text}`;
+          }
+
+          return part.type;
+        })
+        .join("|") ?? ""
+    );
+  }
+
+  return "";
+}
+
 export default function ChatWorkspace({
   chatId,
   initialMessages,
@@ -79,6 +102,23 @@ export default function ChatWorkspace({
   });
 
   const isLoading = status === "streaming" || status === "submitted";
+
+  useEffect(() => {
+    if (status !== "streaming") {
+      previousAssistantChunkRef.current = getLatestAssistantChunkSignature(messages);
+      return;
+    }
+
+    const latestAssistantChunk = getLatestAssistantChunkSignature(messages);
+    if (
+      latestAssistantChunk.length > 0 &&
+      latestAssistantChunk !== previousAssistantChunkRef.current
+    ) {
+      setScrollTrigger((current) => current + 1);
+    }
+
+    previousAssistantChunkRef.current = latestAssistantChunk;
+  }, [messages, status]);
 
   const currentTitle = useMemo(() => {
     if (!chatId) {
@@ -366,7 +406,12 @@ export default function ChatWorkspace({
             </div>
           </div>
         ) : (
-          <Messages messages={messages} isLoading={isLoading} status={status} />
+          <Messages
+            messages={messages}
+            isLoading={isLoading}
+            status={status}
+            scrollTrigger={scrollTrigger}
+          />
         )}
 
         <form
