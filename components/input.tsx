@@ -31,7 +31,7 @@ export const Input = ({
           onClick={stop}
           className="cursor-pointer absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-2 bg-black hover:bg-zinc-800 disabled:bg-zinc-300 disabled:cursor-not-allowed transition-colors"
         >
-          <div className="animate-spin h-4 w-4">
+          <div className="micro-spin h-4 w-4">
             <svg className="h-4 w-4 text-white" viewBox="0 0 24 24">
               <circle
                 className="opacity-25"

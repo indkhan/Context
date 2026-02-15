@@ -24,6 +24,8 @@ export const Textarea = ({
   selectedModel,
   setSelectedModel,
 }: InputProps) => {
+  const showTokenCadence = status === "submitted" || status === "streaming";
+
   return (
     <div className="relative w-full pt-4">
       <ShadcnTextarea
@@ -46,13 +48,22 @@ export const Textarea = ({
         selectedModel={selectedModel}
       />
 
+      {showTokenCadence && (
+        <div className="absolute bottom-4 left-4 inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+          <span className="cadence-dot" />
+          <span className="cadence-dot" />
+          <span className="cadence-dot" />
+          <span className="ml-1">Live</span>
+        </div>
+      )}
+
       {status === "streaming" || status === "submitted" ? (
         <button
           type="button"
           onClick={stop}
           className="cursor-pointer absolute right-2 bottom-2 rounded-full p-2 bg-black hover:bg-zinc-800 disabled:bg-zinc-300 disabled:cursor-not-allowed transition-colors"
         >
-          <div className="animate-spin h-4 w-4">
+          <div className="micro-spin h-4 w-4">
             <svg className="h-4 w-4 text-white" viewBox="0 0 24 24">
               <circle
                 className="opacity-25"

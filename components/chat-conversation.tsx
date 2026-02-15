@@ -116,7 +116,12 @@ export function ChatConversation({
           </div>
         </div>
       ) : (
-        <Messages messages={messages} isLoading={isLoading} status={status} />
+        <Messages
+          messages={messages}
+          isLoading={isLoading}
+          status={status}
+          scrollTrigger={messages.length}
+        />
       )}
 
       <form

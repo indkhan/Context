@@ -9,16 +9,17 @@ type ChatPageProps = {
   params: Promise<{ chatId: string }>;
 };
 
-export default async function ChatPage({ params }: ChatPageProps) {
-  const appUser = await getOrCreateUserFromClerk();
-  if (!appUser) {
-    redirect("/");
-  }
-
+async function ChatPageContent({
+  userId,
+  params,
+}: {
+  userId: string;
+  params: Promise<{ chatId: string }>;
+}) {
   const { chatId } = await params;
 
   const chat = await prisma.chat.findFirst({
-    where: { id: chatId, userId: appUser.id },
+    where: { id: chatId, userId },
     include: {
       messages: {
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -33,15 +34,24 @@ export default async function ChatPage({ params }: ChatPageProps) {
   return (
     <ChatConversation
       chatId={chat.id}
-      initialMessages={chat.messages.map((message: StoredMessage) =>
+      initialMessages={chat.messages.map((message) =>
         toUIMessage({
           id: message.id,
           uiMessageId: message.uiMessageId,
-          role: message.role,
+          role: message.role as StoredMessage["role"],
           parts: message.parts,
         }),
       )}
       initialSelectedModel={(chat.selectedModel || defaultModel) as modelID}
     />
   );
+}
+
+export default async function ChatPage({ params }: ChatPageProps) {
+  const appUser = await getOrCreateUserFromClerk();
+  if (!appUser) {
+    redirect("/");
+  }
+
+  return <ChatPageContent userId={appUser.id} params={params} />;
 }

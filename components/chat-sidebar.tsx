@@ -21,6 +21,7 @@ type ChatSidebarProps = {
   onToggleArchive: (chatId: string, archived: boolean) => Promise<void>;
   onDeleteChat: (chatId: string) => Promise<void>;
   onNavigate?: () => void;
+  onPrefetchChat?: (chatId: string) => void;
   isLoading?: boolean;
 };
 
@@ -41,6 +42,7 @@ export function ChatSidebar({
   onToggleArchive,
   onDeleteChat,
   onNavigate,
+  onPrefetchChat = () => {},
   isLoading = false,
 }: ChatSidebarProps) {
   const [isCreatingChat, setIsCreatingChat] = useState(false);
@@ -117,6 +119,8 @@ export function ChatSidebar({
                   href={`/chat/${chat.id}`}
                   className="block"
                   onClick={onNavigate}
+                  onMouseEnter={() => onPrefetchChat(chat.id)}
+                  onFocus={() => onPrefetchChat(chat.id)}
                 >
                   <p className="text-sm font-medium truncate">
                     {chat.title || "New Chat"}
@@ -200,6 +204,8 @@ export function ChatSidebar({
                       href={`/chat/${chat.id}`}
                       className="block"
                       onClick={onNavigate}
+                      onMouseEnter={() => onPrefetchChat(chat.id)}
+                      onFocus={() => onPrefetchChat(chat.id)}
                     >
                       <p className="text-sm font-medium truncate">
                         {chat.title || "New Chat"}

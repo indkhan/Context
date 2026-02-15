@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma";
-import { getOrCreateUserFromClerk, requireOwnedChat } from "@/lib/server/auth-user";
+import { requireAppUser, requireOwnedChat } from "@/lib/server/auth-user";
 import { toChatDetail, toChatListItem } from "@/lib/server/chat-mappers";
 import { patchChatRequestSchema } from "@/lib/server/validators";
+import type { ChatDetailResponse } from "@/lib/chat-detail";
 import { z } from "zod";
 
 type RouteParams = {
@@ -9,35 +10,35 @@ type RouteParams = {
 };
 
 export async function GET(_: Request, { params }: RouteParams) {
-  const appUser = await getOrCreateUserFromClerk();
-  if (!appUser) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const { chatId } = await params;
-  const chat = await prisma.chat.findFirst({
-    where: { id: chatId, userId: appUser.id },
-    include: {
-      messages: {
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  try {
+    const appUser = await requireAppUser();
+    const { chatId } = await params;
+    const chat = await prisma.chat.findFirst({
+      where: { id: chatId, userId: appUser.id },
+      include: {
+        messages: {
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        },
       },
-    },
-  });
+    });
 
-  if (!chat) {
-    return Response.json({ error: "Chat not found" }, { status: 404 });
-  }
+    if (!chat) {
+      return Response.json({ error: "Chat not found" }, { status: 404 });
+    }
 
-  return Response.json({ chat: toChatDetail(chat) });
+    return Response.json({ chat: toChatDetail(chat) });
+  } catch (error) {
+    if (error instanceof Error && error.message === "UNAUTHORIZED") {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+  const payload: ChatDetailResponse = { chat: toChatDetail(chat) };
+  return Response.json(payload);
 }
 
 export async function PATCH(req: Request, { params }: RouteParams) {
   try {
-    const appUser = await getOrCreateUserFromClerk();
-    if (!appUser) {
-      return Response.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
+    const appUser = await requireAppUser();
     const { chatId } = await params;
     await requireOwnedChat(appUser.id, chatId);
 
@@ -54,6 +55,10 @@ export async function PATCH(req: Request, { params }: RouteParams) {
 
     return Response.json({ chat: toChatListItem(updatedChat) });
   } catch (error) {
+    if (error instanceof Error && error.message === "UNAUTHORIZED") {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     if (error instanceof z.ZodError) {
       return Response.json(
         { error: "Invalid request payload", details: error.flatten() },
@@ -72,11 +77,7 @@ export async function PATCH(req: Request, { params }: RouteParams) {
 
 export async function DELETE(_: Request, { params }: RouteParams) {
   try {
-    const appUser = await getOrCreateUserFromClerk();
-    if (!appUser) {
-      return Response.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
+    const appUser = await requireAppUser();
     const { chatId } = await params;
     await requireOwnedChat(appUser.id, chatId);
     await prisma.chat.delete({
@@ -85,6 +86,10 @@ export async function DELETE(_: Request, { params }: RouteParams) {
 
     return Response.json({ success: true });
   } catch (error) {
+    if (error instanceof Error && error.message === "UNAUTHORIZED") {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     if (error instanceof Error && error.message === "CHAT_NOT_FOUND") {
       return Response.json({ error: "Chat not found" }, { status: 404 });
     }

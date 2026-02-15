@@ -154,3 +154,63 @@
     background: linear-gradient(90deg, transparent, rgb(113 113 122 / 0.2), transparent);
   }
 }
+
+@keyframes micro-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes token-cadence {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.75);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.micro-spin {
+  animation: micro-spin 0.9s linear infinite;
+  transform: translateZ(0);
+  will-change: transform;
+}
+
+.cadence-dot {
+  width: 0.35rem;
+  height: 0.35rem;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0.35;
+  animation: token-cadence 0.9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.cadence-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.cadence-dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .micro-spin,
+  .cadence-dot {
+    animation: none !important;
+    transform: none !important;
+  }
+}
