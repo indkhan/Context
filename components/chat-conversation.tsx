@@ -8,7 +8,7 @@ import type { ChatListItem } from "@/lib/types/chat";
 import { useChat } from "@ai-sdk/react";
 import type { UIMessage } from "ai";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 type ChatConversationProps = {
@@ -52,6 +52,23 @@ export function ChatConversation({
 
   const isLoading =
     status === "streaming" || status === "submitted" || isCreatingFromDraft;
+  const scrollTrigger = useMemo(() => {
+    const latestMessage = messages.at(-1);
+    if (!latestMessage) {
+      return 0;
+    }
+
+    const latestContentSignal =
+      latestMessage.parts?.reduce((total, part) => {
+        if (part.type === "text" || part.type === "reasoning") {
+          return total + part.text.length;
+        }
+
+        return total + 1;
+      }, 0) ?? 0;
+
+    return messages.length * 100_000 + latestContentSignal;
+  }, [messages]);
 
   const ensureChatId = async (): Promise<string | null> => {
     if (chatId) {
@@ -120,7 +137,7 @@ export function ChatConversation({
           messages={messages}
           isLoading={isLoading}
           status={status}
-          scrollTrigger={messages.length}
+          scrollTrigger={scrollTrigger}
         />
       )}
 

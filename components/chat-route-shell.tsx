@@ -44,7 +44,7 @@ export function ChatRouteShell({
   }, [activeChats, archivedChats, chatId, fallbackTitle]);
 
   const readyTitle = useMemo(
-    () => (isTierTwoReady ? resolvedTitle : `${resolvedTitle} · ready`),
+    () => (isTierTwoReady ? resolvedTitle : `${resolvedTitle} - ready`),
     [isTierTwoReady, resolvedTitle],
   );
 
@@ -241,3 +241,4 @@ export function ChatRouteShell({
     </div>
   );
 }
+

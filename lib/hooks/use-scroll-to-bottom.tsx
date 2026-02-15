@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
 type ChatStatus = "error" | "submitted" | "streaming" | "ready";
+type ScrollMode = "list" | "virtualized";
 
 type UseScrollToBottomOptions = {
   status: ChatStatus;
   scrollTrigger: number;
   bottomThreshold?: number;
+  mode?: ScrollMode;
 };
 
 type UseScrollToBottomResult = {
@@ -20,6 +22,7 @@ export function useScrollToBottom({
   status,
   scrollTrigger,
   bottomThreshold = 120,
+  mode = "list",
 }: UseScrollToBottomOptions): UseScrollToBottomResult {
   const containerRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -97,7 +100,7 @@ export function useScrollToBottom({
     }
 
     scheduleScrollToLatest(status === "streaming" ? "auto" : "smooth");
-  }, [scheduleScrollToLatest, scrollTrigger, status]);
+  }, [mode, scheduleScrollToLatest, scrollTrigger, status]);
 
   useEffect(() => {
     return () => {

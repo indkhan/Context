@@ -1,8 +1,7 @@
 import { ChatRouteShell } from "@/components/chat-route-shell";
 import { getOrCreateUserFromClerk } from "@/lib/server/auth-user";
-import { getChatLists, getLastActiveChatTitle } from "@/lib/server/chat-route-data";
+import { getChatRouteData } from "@/lib/server/chat-route-data";
 import { redirect } from "next/navigation";
-import { Suspense } from "react";
 
 type ChatLayoutProps = {
   children: React.ReactNode;
@@ -14,42 +13,13 @@ export default async function ChatLayout({ children }: ChatLayoutProps) {
     redirect("/");
   }
 
-  const lastActiveTitle = await getLastActiveChatTitle(appUser.id);
-
-  return (
-    <Suspense
-      fallback={
-        <ChatRouteShell
-          fallbackTitle={lastActiveTitle}
-          activeChats={[]}
-          archivedChats={[]}
-          isTierTwoReady={false}
-        >
-          {children}
-        </ChatRouteShell>
-      }
-    >
-      <ChatLayoutTierTwo userId={appUser.id} fallbackTitle={lastActiveTitle}>
-        {children}
-      </ChatLayoutTierTwo>
-    </Suspense>
+  const { activeChats, archivedChats, lastActiveTitle } = await getChatRouteData(
+    appUser.id,
   );
-}
-
-async function ChatLayoutTierTwo({
-  children,
-  userId,
-  fallbackTitle,
-}: {
-  children: React.ReactNode;
-  userId: string;
-  fallbackTitle: string;
-}) {
-  const { activeChats, archivedChats } = await getChatLists(userId);
 
   return (
     <ChatRouteShell
-      fallbackTitle={fallbackTitle}
+      fallbackTitle={lastActiveTitle}
       activeChats={activeChats}
       archivedChats={archivedChats}
       isTierTwoReady

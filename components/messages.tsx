@@ -1,6 +1,22 @@
 import type { UIMessage } from "ai";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useMemo } from "react";
 import { Message } from "./message";
 import { useScrollToBottom } from "@/lib/hooks/use-scroll-to-bottom";
+
+const VIRTUALIZATION_THRESHOLD = 40;
+const OVERSCAN = 8;
+const ESTIMATED_MESSAGE_SIZE = 220;
+
+type MessageMetadata = {
+  dbId?: string;
+  uiMessageId?: string | null;
+};
+
+function getMessageStableKey(message: UIMessage, index: number): string {
+  const metadata = (message.metadata ?? {}) as MessageMetadata;
+  return metadata.uiMessageId || message.id || metadata.dbId || `message-${index}`;
+}
 
 type MessagesProps = {
   messages: UIMessage[];
@@ -15,28 +31,87 @@ export const Messages = ({
   status,
   scrollTrigger,
 }: MessagesProps) => {
+  const shouldVirtualize = messages.length >= VIRTUALIZATION_THRESHOLD;
+  const messageKeys = useMemo(
+    () => messages.map((message, index) => getMessageStableKey(message, index)),
+    [messages],
+  );
+
   const { containerRef, endRef, showJumpToLatest, scrollToLatest } =
     useScrollToBottom({
       status,
       scrollTrigger,
+      mode: shouldVirtualize ? "virtualized" : "list",
     });
+
+  const rowVirtualizer = useVirtualizer({
+    count: shouldVirtualize ? messages.length : 0,
+    getScrollElement: () => containerRef.current,
+    estimateSize: () => ESTIMATED_MESSAGE_SIZE,
+    overscan: OVERSCAN,
+    getItemKey: (index) => messageKeys[index] ?? `message-${index}`,
+  });
+
+  const virtualItems = shouldVirtualize ? rowVirtualizer.getVirtualItems() : [];
 
   return (
     <div className="relative flex-1 min-h-0">
       <div
-        className="flex-1 h-full space-y-4 overflow-y-auto py-8"
+        className="flex-1 h-full overflow-y-auto py-8"
         ref={containerRef}
       >
         <div className="max-w-xl mx-auto pt-8">
-          {messages.map((m, i) => (
-            <Message
-              key={m.id || `message-${i}`}
-              isLatestMessage={i === messages.length - 1}
-              isLoading={isLoading}
-              message={m}
-              status={status}
-            />
-          ))}
+          {shouldVirtualize ? (
+            <div
+              className="relative w-full"
+              style={{ height: `${rowVirtualizer.getTotalSize()}px` }}
+            >
+              {virtualItems.map((virtualRow) => {
+                const message = messages[virtualRow.index];
+                const messageKey =
+                  messageKeys[virtualRow.index] ?? `message-${virtualRow.index}`;
+                const isLatestMessage = virtualRow.index === messages.length - 1;
+
+                return (
+                  <div
+                    key={virtualRow.key}
+                    data-index={virtualRow.index}
+                    ref={rowVirtualizer.measureElement}
+                    className="absolute top-0 left-0 w-full pb-4"
+                    style={{ transform: `translateY(${virtualRow.start}px)` }}
+                  >
+                    <Message
+                      messageKey={messageKey}
+                      shouldAnimate={isLatestMessage}
+                      isLatestMessage={isLatestMessage}
+                      isLoading={isLoading}
+                      message={message}
+                      status={status}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {messages.map((message, index) => {
+                const messageKey = messageKeys[index] ?? `message-${index}`;
+                const isLatestMessage = index === messages.length - 1;
+
+                return (
+                  <Message
+                    key={messageKey}
+                    messageKey={messageKey}
+                    shouldAnimate={isLatestMessage}
+                    isLatestMessage={isLatestMessage}
+                    isLoading={isLoading}
+                    message={message}
+                    status={status}
+                  />
+                );
+              })}
+            </div>
+          )}
           <div className="h-1" ref={endRef} />
         </div>
       </div>
