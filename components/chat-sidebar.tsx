@@ -21,7 +21,8 @@ type ChatSidebarProps = {
   onToggleArchive: (chatId: string, archived: boolean) => Promise<void>;
   onDeleteChat: (chatId: string) => Promise<void>;
   onNavigate?: () => void;
-  onPrefetchChat: (chatId: string) => void;
+  onPrefetchChat?: (chatId: string) => void;
+  isLoading?: boolean;
 };
 
 function formatTimestamp(value: string): string {
@@ -41,7 +42,8 @@ export function ChatSidebar({
   onToggleArchive,
   onDeleteChat,
   onNavigate,
-  onPrefetchChat,
+  onPrefetchChat = () => {},
+  isLoading = false,
 }: ChatSidebarProps) {
   const [isCreatingChat, setIsCreatingChat] = useState(false);
   const [isArchivedExpanded, setIsArchivedExpanded] = useState(false);
@@ -88,7 +90,19 @@ export function ChatSidebar({
           <p className="px-2 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
             Active
           </p>
-          {orderedActive.length === 0 ? (
+          {isLoading ? (
+            <div className="space-y-2 px-2 py-1">
+              {Array.from({ length: 6 }).map((_, index) => (
+                <div
+                  key={`active-skeleton-${index}`}
+                  className="rounded-md border border-zinc-200 dark:border-zinc-800 px-2 py-2"
+                >
+                  <div className="h-4 w-3/4 rounded bg-zinc-200/90 dark:bg-zinc-800/90 animate-pulse subtle-shimmer" />
+                  <div className="mt-2 h-3 w-1/3 rounded bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse subtle-shimmer" />
+                </div>
+              ))}
+            </div>
+          ) : orderedActive.length === 0 ? (
             <p className="px-2 py-1 text-sm text-zinc-500">No active chats</p>
           ) : (
             orderedActive.map((chat) => (
@@ -167,7 +181,18 @@ export function ChatSidebar({
           </button>
           {isArchivedExpanded && (
             <>
-              {orderedArchived.length === 0 ? (
+              {isLoading ? (
+                <div className="space-y-2 px-2 py-1">
+                  {Array.from({ length: 3 }).map((_, index) => (
+                    <div
+                      key={`archived-skeleton-${index}`}
+                      className="rounded-md px-2 py-2"
+                    >
+                      <div className="h-4 w-2/3 rounded bg-zinc-200/80 dark:bg-zinc-800/80 animate-pulse subtle-shimmer" />
+                    </div>
+                  ))}
+                </div>
+              ) : orderedArchived.length === 0 ? (
                 <p className="px-2 py-1 text-sm text-zinc-500">No archived chats</p>
               ) : (
                 orderedArchived.map((chat) => (
