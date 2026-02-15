@@ -26,14 +26,16 @@ export async function GET(_: Request, { params }: RouteParams) {
       return Response.json({ error: "Chat not found" }, { status: 404 });
     }
 
-    return Response.json({ chat: toChatDetail(chat) });
+    const payload: ChatDetailResponse = { chat: toChatDetail(chat) };
+    return Response.json(payload);
   } catch (error) {
     if (error instanceof Error && error.message === "UNAUTHORIZED") {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-  const payload: ChatDetailResponse = { chat: toChatDetail(chat) };
-  return Response.json(payload);
+    console.error(error);
+    return Response.json({ error: "Failed to fetch chat" }, { status: 500 });
+  }
 }
 
 export async function PATCH(req: Request, { params }: RouteParams) {

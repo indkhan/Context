@@ -2,7 +2,7 @@ import { modelID, resolveLanguageModel } from "@/ai/providers";
 import { weatherTool } from "@/ai/tools";
 import { convertToModelMessages, stepCountIs, streamText, UIMessage } from "ai";
 import { prisma } from "@/lib/prisma";
-import { getOrCreateProfile, getOrCreateUserFromClerk, requireOwnedChat } from "@/lib/server/auth-user";
+import { getOrCreateProfile, requireAppUser, requireOwnedChat } from "@/lib/server/auth-user";
 import { toChatListItem } from "@/lib/server/chat-mappers";
 import { generateChatTitleFromMessage } from "@/lib/server/chat-title";
 import { decryptString } from "@/lib/server/crypto";
