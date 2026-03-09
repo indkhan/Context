@@ -1,5 +1,6 @@
 "use server";
 
+import { put } from "@vercel/blob";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { cookies } from "next/headers";
 import type { VisibilityType } from "@/components/visibility-selector";
@@ -60,7 +61,24 @@ export const updateProfile = async (formData: FormData) => {
   }
 
   const name = formData.get("name") as string;
-  const image = formData.get("image") as string;
+  const imageField = formData.get("image");
+  let image = "";
 
-  await updateProfileQuery(session.user.id, { name, image });
+  if (imageField instanceof File && imageField.size > 0) {
+    const blob = await put(imageField.name, imageField, {
+      access: "private" as any,
+      addRandomSuffix: true,
+    });
+    image = blob.url;
+  } else if (typeof imageField === "string") {
+    image = imageField;
+  }
+
+  const updateData: { name?: string; image?: string } = {};
+  if (name) updateData.name = name;
+  if (image) updateData.image = image;
+
+  await updateProfileQuery(session.user.id, updateData);
+  
+  return { name, image };
 };

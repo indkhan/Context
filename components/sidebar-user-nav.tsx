@@ -51,12 +51,11 @@ export function SidebarUserNav({ user }: { user: User }) {
                 className="h-10 bg-background data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
                 data-testid="user-nav-button"
               >
-                <Image
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
                   alt={user.name ?? user.email ?? "User Avatar"}
-                  className="aspect-square rounded-full object-cover"
-                  height={24}
-                  src={user.image || `https://avatar.vercel.sh/${user.email}`}
-                  width={24}
+                  className="size-6 rounded-full object-cover"
+                  src={user.image ? `/api/avatar/${user.id}` : `https://avatar.vercel.sh/${user.email}`}
                 />
                 <span className="truncate" data-testid="user-email">
                   {isGuest ? "Guest" : (user?.name || user?.email)}

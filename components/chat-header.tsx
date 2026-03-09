@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { signOut } from "next-auth/react";
 import { memo } from "react";
 import { useWindowSize } from "usehooks-ts";
 import { SidebarToggle } from "@/components/sidebar-toggle";
@@ -49,6 +50,14 @@ function PureChatHeader({
           selectedVisibilityType={selectedVisibilityType}
         />
       )}
+
+      <Button
+        className="ml-auto md:h-fit md:px-2"
+        onClick={() => signOut({ callbackUrl: "/" })}
+        variant="outline"
+      >
+        Sign Out
+      </Button>
 
     </header>
   );

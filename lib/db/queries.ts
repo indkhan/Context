@@ -26,6 +26,18 @@ export async function getUser(email: string): Promise<User[]> {
   }
 }
 
+export async function getUserById(id: string): Promise<User | null> {
+  try {
+    return await prisma.user.findUnique({ where: { id } });
+  } catch (error) {
+    console.error(error);
+    throw new ChatbotError(
+      "bad_request:database",
+      "Failed to get user by id",
+    );
+  }
+}
+
 export async function createUser(email: string, password: string) {
   const hashedPassword = generateHashedPassword(password);
   try {

@@ -1,7 +1,7 @@
 "use client";
 
-import { useSession } from "next-auth/react";
-import { useState, useEffect } from "react";
+import { signOut, useSession } from "next-auth/react";
+import { useState, useEffect, useRef } from "react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,10 @@ export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const [name, setName] = useState("");
   const [image, setImage] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -27,6 +30,24 @@ export default function SettingsPage() {
     }
   }, [session]);
 
+  // Cleanup object URL on unmount
+  useEffect(() => {
+    return () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setSelectedFile(file);
+      const url = URL.createObjectURL(file);
+      setPreviewUrl(url);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
@@ -34,17 +55,35 @@ export default function SettingsPage() {
     try {
       const formData = new FormData();
       formData.append("name", name);
-      formData.append("image", image);
+      if (selectedFile) {
+        formData.append("image", selectedFile);
+      } else {
+        formData.append("image", image);
+      }
 
-      await updateProfile(formData);
-      await update({ name, image });
+      const result = await updateProfile(formData);
+      
+      // Update session with new name and image (if it changed)
+      await update({ 
+        name, 
+        image: result?.image || image 
+      });
       
       toast({
         type: "success",
         description: "Profile updated successfully!",
       });
+      
+      // Clear local preview and file state
+      setSelectedFile(null);
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+        setPreviewUrl(null);
+      }
+      
       router.refresh();
     } catch (error) {
+      console.error(error);
       toast({
         type: "error",
         description: "Failed to update profile.",
@@ -61,9 +100,17 @@ export default function SettingsPage() {
   return (
     <div className="flex-1 overflow-y-auto bg-background p-4 md:p-8">
       <div className="mx-auto max-w-2xl space-y-8">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
-          <p className="text-muted-foreground">Manage your account settings and preferences.</p>
+        <div className="flex items-start justify-between">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
+            <p className="text-muted-foreground">Manage your account settings and preferences.</p>
+          </div>
+          <Button 
+            variant="outline" 
+            onClick={() => signOut({ callbackUrl: "/" })}
+          >
+            Sign Out
+          </Button>
         </div>
 
         <div className="space-y-6">
@@ -73,19 +120,35 @@ export default function SettingsPage() {
               <CardDescription>Update your personal information.</CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="flex items-center gap-4 py-4">
-                   <div className="relative size-20 overflow-hidden rounded-full bg-muted">
-                    <Image
+              <form onSubmit={handleSubmit} className="space-y-6">
+                <div className="flex items-center gap-6 py-4">
+                   <div className="relative size-24 overflow-hidden rounded-full border bg-muted shadow-sm">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
                       alt="Profile picture"
-                      className="object-cover"
-                      fill
-                      src={image || `https://avatar.vercel.sh/${session.user.email}`}
+                      className="absolute inset-0 h-full w-full object-cover"
+                      src={previewUrl || (image ? `/api/avatar/${session.user.id}` : `https://avatar.vercel.sh/${session.user.email}`)}
                     />
                   </div>
-                  <div className="space-y-1">
-                    <p className="font-medium">{session.user.email}</p>
-                    <p className="text-xs text-muted-foreground">Avatar generated based on email if no URL provided.</p>
+                  <div className="flex flex-col gap-2">
+                    <Button 
+                      type="button" 
+                      variant="outline" 
+                      size="sm"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      Change Picture
+                    </Button>
+                    <input
+                      type="file"
+                      className="hidden"
+                      ref={fileInputRef}
+                      accept="image/*"
+                      onChange={handleFileChange}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Allowed JPG, GIF or PNG. Max size of 2MB
+                    </p>
                   </div>
                 </div>
 
@@ -98,20 +161,10 @@ export default function SettingsPage() {
                     onChange={(e) => setName(e.target.value)}
                   />
                 </div>
-
-                <div className="grid gap-2">
-                  <Label htmlFor="image">Profile Picture URL</Label>
-                  <Input
-                    id="image"
-                    placeholder="https://example.com/avatar.jpg"
-                    value={image}
-                    onChange={(e) => setImage(e.target.value)}
-                  />
-                </div>
               </form>
             </CardContent>
-            <CardFooter>
-              <Button onClick={handleSubmit} disabled={isLoading}>
+            <CardFooter className="border-t bg-muted/50 px-6 py-4">
+              <Button onClick={handleSubmit} disabled={isLoading} className="ml-auto">
                 {isLoading ? "Saving..." : "Save Changes"}
               </Button>
             </CardFooter>
