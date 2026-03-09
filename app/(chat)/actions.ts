@@ -5,13 +5,10 @@ import { cookies } from "next/headers";
 import type { VisibilityType } from "@/components/visibility-selector";
 import { titlePrompt } from "@/lib/ai/prompts";
 import { getTitleModel } from "@/lib/ai/providers";
-import {
-  deleteMessagesByChatIdAfterTimestamp,
-  getMessageById,
-  updateChatVisibilityById,
-} from "@/lib/db/queries";
+import { deleteMessagesByChatIdAfterTimestamp, getMessageById, updateChatVisibilityById, updateProfile as updateProfileQuery } from "@/lib/db/queries";
 import { getTextFromMessage } from "@/lib/utils";
 import type { ChatMessage } from "@/lib/types";
+import { auth } from "../(auth)/auth";
 
 export async function saveChatModelAsCookie(model: string) {
   const cookieStore = await cookies();
@@ -54,3 +51,16 @@ export async function updateChatVisibility({
 }) {
   await updateChatVisibilityById({ chatId, visibility });
 }
+
+export const updateProfile = async (formData: FormData) => {
+  const session = await auth();
+
+  if (!session || !session.user || !session.user.id) {
+    throw new Error("Unauthorized");
+  }
+
+  const name = formData.get("name") as string;
+  const image = formData.get("image") as string;
+
+  await updateProfileQuery(session.user.id, { name, image });
+};

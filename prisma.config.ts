@@ -7,6 +7,6 @@ export default defineConfig({
   schema: 'prisma/schema.prisma',
   datasource: {
     url: process.env.POSTGRES_URL!,
-    shadowDatabaseUrl: process.env.DIRECT_URL,
+    // shadowDatabaseUrl: process.env.DIRECT_URL,
   },
 });

@@ -52,14 +52,14 @@ export function SidebarUserNav({ user }: { user: User }) {
                 data-testid="user-nav-button"
               >
                 <Image
-                  alt={user.email ?? "User Avatar"}
-                  className="rounded-full"
+                  alt={user.name ?? user.email ?? "User Avatar"}
+                  className="aspect-square rounded-full object-cover"
                   height={24}
-                  src={`https://avatar.vercel.sh/${user.email}`}
+                  src={user.image || `https://avatar.vercel.sh/${user.email}`}
                   width={24}
                 />
                 <span className="truncate" data-testid="user-email">
-                  {isGuest ? "Guest" : user?.email}
+                  {isGuest ? "Guest" : (user?.name || user?.email)}
                 </span>
                 <ChevronUp className="ml-auto" />
               </SidebarMenuButton>
@@ -78,6 +78,12 @@ export function SidebarUserNav({ user }: { user: User }) {
               }
             >
               {`Toggle ${resolvedTheme === "light" ? "dark" : "light"} mode`}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="cursor-pointer"
+              onSelect={() => router.push("/settings")}
+            >
+              Settings
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild data-testid="user-nav-item-auth">

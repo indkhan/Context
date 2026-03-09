@@ -524,3 +524,17 @@ export async function getStreamIdsByChatId({ chatId }: { chatId: string }) {
     );
   }
 }
+export async function updateProfile(
+  userId: string,
+  data: { name?: string; image?: string }
+) {
+  try {
+    return await prisma.user.update({
+      where: { id: userId },
+      data,
+    });
+  } catch (error) {
+    console.error(error);
+    throw new ChatbotError("bad_request:database", "Failed to update profile");
+  }
+}

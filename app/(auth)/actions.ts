@@ -2,9 +2,8 @@
 
 import { z } from "zod";
 
-import { createUser, getUser } from "@/lib/db/queries";
-
-import { signIn } from "./auth";
+import { createUser, getUser, updateProfile as updateProfileQuery } from "@/lib/db/queries";
+import { auth, signIn } from "./auth";
 
 const authFormSchema = z.object({
   email: z.string().email(),
@@ -87,4 +86,16 @@ export const register = async (
 
     return { status: "failed" };
   }
+};
+export const updateProfile = async (formData: FormData) => {
+  const session = await auth();
+
+  if (!session || !session.user || !session.user.id) {
+    throw new Error("Unauthorized");
+  }
+
+  const name = formData.get("name") as string;
+  const image = formData.get("image") as string;
+
+  await updateProfileQuery(session.user.id, { name, image });
 };

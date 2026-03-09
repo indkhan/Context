@@ -13,6 +13,8 @@ declare module "next-auth" {
     user: {
       id: string;
       type: UserType;
+      name?: string | null;
+      image?: string | null;
     } & DefaultSession["user"];
   }
 
@@ -20,6 +22,8 @@ declare module "next-auth" {
     id?: string;
     email?: string | null;
     type: UserType;
+    name?: string | null;
+    image?: string | null;
   }
 }
 
@@ -27,6 +31,8 @@ declare module "next-auth/jwt" {
   interface JWT extends DefaultJWT {
     id: string;
     type: UserType;
+    name?: string | null;
+    image?: string | null;
   }
 }
 
@@ -81,10 +87,17 @@ export const {
     }),
   ],
   callbacks: {
-    jwt({ token, user }) {
+    jwt({ token, user, trigger, session }) {
       if (user) {
         token.id = user.id as string;
         token.type = user.type;
+        token.name = user.name;
+        token.image = user.image;
+      }
+
+      if (trigger === "update" && session) {
+        if (session.name) token.name = session.name;
+        if (session.image) token.image = session.image;
       }
 
       return token;
@@ -93,6 +106,8 @@ export const {
       if (session.user) {
         session.user.id = token.id;
         session.user.type = token.type;
+        session.user.name = token.name;
+        session.user.image = token.image;
       }
 
       return session;
