@@ -40,10 +40,15 @@ export const {
   providers: [
     Credentials({
       credentials: {},
-      async authorize({ email, password }: any) {
+      async authorize(credentials: any) {
+        console.log("Authorize credentials received:", credentials);
+        const { email, password } = credentials;
         const users = await getUser(email);
 
+        console.log("Users found:", users.length);
+
         if (users.length === 0) {
+          console.log("No user found with email:", email);
           await compare(password, DUMMY_PASSWORD);
           return null;
         }
@@ -51,11 +56,13 @@ export const {
         const [user] = users;
 
         if (!user.password) {
+          console.log("User has no password set (likely OAuth or guest)");
           await compare(password, DUMMY_PASSWORD);
           return null;
         }
 
         const passwordsMatch = await compare(password, user.password);
+        console.log("Passwords match:", passwordsMatch);
 
         if (!passwordsMatch) {
           return null;

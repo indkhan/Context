@@ -21,18 +21,21 @@ export const login = async (
 ): Promise<LoginActionState> => {
   try {
     const validatedData = authFormSchema.parse({
-      email: formData.get("email"),
+      email: (formData.get("email") as string).toLowerCase(),
       password: formData.get("password"),
     });
 
     await signIn("credentials", {
       email: validatedData.email,
       password: validatedData.password,
-      redirect: false,
     });
 
     return { status: "success" };
   } catch (error) {
+    if (error && typeof error === "object" && "digest" in error && String(error.digest).startsWith("NEXT_REDIRECT")) {
+      throw error;
+    }
+
     if (error instanceof z.ZodError) {
       return { status: "invalid_data" };
     }
@@ -57,7 +60,7 @@ export const register = async (
 ): Promise<RegisterActionState> => {
   try {
     const validatedData = authFormSchema.parse({
-      email: formData.get("email"),
+      email: (formData.get("email") as string).toLowerCase(),
       password: formData.get("password"),
     });
 
@@ -70,11 +73,14 @@ export const register = async (
     await signIn("credentials", {
       email: validatedData.email,
       password: validatedData.password,
-      redirect: false,
     });
 
     return { status: "success" };
   } catch (error) {
+    if (error && typeof error === "object" && "digest" in error && String(error.digest).startsWith("NEXT_REDIRECT")) {
+      throw error;
+    }
+
     if (error instanceof z.ZodError) {
       return { status: "invalid_data" };
     }
