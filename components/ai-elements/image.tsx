@@ -1,7 +1,9 @@
-import type { Experimental_GeneratedImage } from "ai";
 import { cn } from "@/lib/utils";
 
-export type ImageProps = Experimental_GeneratedImage & {
+export type ImageProps = {
+  base64?: string;
+  uint8Array?: Uint8Array;
+  mediaType?: string;
   className?: string;
   alt?: string;
 };

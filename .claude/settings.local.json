@@ -2,7 +2,13 @@
   "permissions": {
     "allow": [
       "Bash(pnpm add:*)",
-      "Bash(pnpm db:push:*)"
+      "Bash(pnpm db:push:*)",
+      "Bash(grep:*)",
+      "Bash(cat:*)",
+      "Bash(pnpm remove:*)",
+      "Bash(pnpm exec:*)",
+      "Bash(sed:*)",
+      "Bash(pnpm build:*)"
     ]
   }
 }

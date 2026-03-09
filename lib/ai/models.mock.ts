@@ -1,4 +1,5 @@
-import type { LanguageModel } from "ai";
+// Mock language model type for testing (no AI SDK dependency)
+type LanguageModel = any;
 
 const mockResponses: Record<string, string> = {
   default: "This is a mock response for testing.",

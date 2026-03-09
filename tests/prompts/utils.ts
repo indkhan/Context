@@ -1,4 +1,5 @@
-import type { LanguageModelV3StreamPart } from "@ai-sdk/provider";
+// Local type for stream parts (replaces @ai-sdk/provider dependency)
+type StreamPart = Record<string, unknown>;
 
 const mockUsage = {
   inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
@@ -8,8 +9,8 @@ const mockUsage = {
 export function getResponseChunksByPrompt(
   _prompt: unknown,
   includeReasoning = false
-): LanguageModelV3StreamPart[] {
-  const chunks: LanguageModelV3StreamPart[] = [];
+): StreamPart[] {
+  const chunks: StreamPart[] = [];
 
   if (includeReasoning) {
     chunks.push(
@@ -32,3 +33,4 @@ export function getResponseChunksByPrompt(
 
   return chunks;
 }
+

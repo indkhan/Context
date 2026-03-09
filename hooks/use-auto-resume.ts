@@ -1,15 +1,14 @@
 "use client";
 
-import type { UseChatHelpers } from "@ai-sdk/react";
 import { useEffect } from "react";
 import { useDataStream } from "@/components/data-stream-provider";
-import type { ChatMessage } from "@/lib/types";
+import type { ChatMessage, UseChatReturn } from "@/lib/types";
 
 export type UseAutoResumeParams = {
   autoResume: boolean;
   initialMessages: ChatMessage[];
-  resumeStream: UseChatHelpers<ChatMessage>["resumeStream"];
-  setMessages: UseChatHelpers<ChatMessage>["setMessages"];
+  resumeStream: UseChatReturn["resumeStream"];
+  setMessages: UseChatReturn["setMessages"];
 };
 
 export function useAutoResume({

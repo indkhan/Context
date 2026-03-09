@@ -178,9 +178,9 @@ export async function getChatById({ id }: { id: string }) {
   }
 }
 
-export async function saveMessages({ messages }: { messages: DBMessage[] }) {
+export async function saveMessages({ messages }: { messages: any[] }) {
   try {
-    return await prisma.message.createMany({ data: messages });
+    return await prisma.message.createMany({ data: messages as any });
   } catch (error) {
     console.error(error);
     throw new ChatbotError("bad_request:database", "Failed to save messages");
@@ -192,7 +192,7 @@ export async function updateMessage({
   parts,
 }: {
   id: string;
-  parts: DBMessage["parts"];
+  parts: any;
 }) {
   try {
     return await prisma.message.update({

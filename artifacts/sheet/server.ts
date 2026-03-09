@@ -1,81 +1,49 @@
-import { streamObject } from "ai";
+import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { z } from "zod";
 import { sheetPrompt, updateDocumentPrompt } from "@/lib/ai/prompts";
 import { getArtifactModel } from "@/lib/ai/providers";
 import { createDocumentHandler } from "@/lib/artifacts/server";
 
+const sheetSchema = z.object({ csv: z.string().describe("CSV data") });
+
 export const sheetDocumentHandler = createDocumentHandler<"sheet">({
   kind: "sheet",
   onCreateDocument: async ({ title, dataStream }) => {
-    let draftContent = "";
+    const model = getArtifactModel();
+    const structuredModel = model.withStructuredOutput(sheetSchema);
 
-    const { fullStream } = streamObject({
-      model: getArtifactModel(),
-      system: sheetPrompt,
-      prompt: title,
-      schema: z.object({
-        csv: z.string().describe("CSV data"),
-      }),
-    });
+    const result = await structuredModel.invoke([
+      new SystemMessage(sheetPrompt),
+      new HumanMessage(title),
+    ]);
 
-    for await (const delta of fullStream) {
-      const { type } = delta;
-
-      if (type === "object") {
-        const { object } = delta;
-        const { csv } = object;
-
-        if (csv) {
-          dataStream.write({
-            type: "data-sheetDelta",
-            data: csv,
-            transient: true,
-          });
-
-          draftContent = csv;
-        }
-      }
+    if (result.csv) {
+      dataStream.write({
+        type: "data-sheetDelta",
+        data: result.csv,
+        transient: true,
+      });
     }
 
-    dataStream.write({
-      type: "data-sheetDelta",
-      data: draftContent,
-      transient: true,
-    });
-
-    return draftContent;
+    return result.csv ?? "";
   },
   onUpdateDocument: async ({ document, description, dataStream }) => {
-    let draftContent = "";
+    const model = getArtifactModel();
+    const structuredModel = model.withStructuredOutput(sheetSchema);
 
-    const { fullStream } = streamObject({
-      model: getArtifactModel(),
-      system: updateDocumentPrompt(document.content, "sheet"),
-      prompt: description,
-      schema: z.object({
-        csv: z.string(),
-      }),
-    });
+    const result = await structuredModel.invoke([
+      new SystemMessage(updateDocumentPrompt(document.content, "sheet")),
+      new HumanMessage(description),
+    ]);
 
-    for await (const delta of fullStream) {
-      const { type } = delta;
-
-      if (type === "object") {
-        const { object } = delta;
-        const { csv } = object;
-
-        if (csv) {
-          dataStream.write({
-            type: "data-sheetDelta",
-            data: csv,
-            transient: true,
-          });
-
-          draftContent = csv;
-        }
-      }
+    if (result.csv) {
+      dataStream.write({
+        type: "data-sheetDelta",
+        data: result.csv,
+        transient: true,
+      });
     }
 
-    return draftContent;
+    return result.csv ?? "";
   },
 });

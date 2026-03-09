@@ -1,6 +1,7 @@
 "use client";
 
-import type { FileUIPart, UIMessage } from "ai";
+type UIMessage = { role: "user" | "assistant" | "system" | "tool" };
+type FileUIPart = { type: "file"; mimeType?: string; data?: string; filename?: string; url?: string; mediaType?: string; [key: string]: any };
 import {
   ChevronLeftIcon,
   ChevronRightIcon,

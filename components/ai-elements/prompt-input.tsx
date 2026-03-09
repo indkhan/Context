@@ -1,6 +1,7 @@
 "use client";
 
-import type { ChatStatus, FileUIPart } from "ai";
+import type { ChatStatus } from "@/lib/types";
+type FileUIPart = { type: "file"; mimeType?: string; data?: string; filename?: string; url?: string; mediaType?: string; [key: string]: any };
 import {
   CornerDownLeftIcon,
   ImageIcon,

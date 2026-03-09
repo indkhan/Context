@@ -1,6 +1,6 @@
 "use client";
 
-import type { UseChatHelpers } from "@ai-sdk/react";
+import type { UseChatReturn } from "@/lib/types";
 import {
   type Dispatch,
   type SetStateAction,
@@ -18,8 +18,8 @@ import { Textarea } from "./ui/textarea";
 export type MessageEditorProps = {
   message: ChatMessage;
   setMode: Dispatch<SetStateAction<"view" | "edit">>;
-  setMessages: UseChatHelpers<ChatMessage>["setMessages"];
-  regenerate: UseChatHelpers<ChatMessage>["regenerate"];
+  setMessages: UseChatReturn["setMessages"];
+  regenerate: UseChatReturn["regenerate"];
 };
 
 export function MessageEditor({

@@ -1,63 +1,35 @@
-import { gateway } from "@ai-sdk/gateway";
-import {
-  customProvider,
-  extractReasoningMiddleware,
-  wrapLanguageModel,
-} from "ai";
+import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 import { isTestEnvironment } from "../constants";
 
-const THINKING_SUFFIX_REGEX = /-thinking$/;
-
-export const myProvider = isTestEnvironment
-  ? (() => {
-      const {
-        artifactModel,
-        chatModel,
-        reasoningModel,
-        titleModel,
-      } = require("./models.mock");
-      return customProvider({
-        languageModels: {
-          "chat-model": chatModel,
-          "chat-model-reasoning": reasoningModel,
-          "title-model": titleModel,
-          "artifact-model": artifactModel,
-        },
-      });
-    })()
-  : null;
-
-export function getLanguageModel(modelId: string) {
-  if (isTestEnvironment && myProvider) {
-    return myProvider.languageModel(modelId);
-  }
-
-  const isReasoningModel =
-    modelId.endsWith("-thinking") ||
-    (modelId.includes("reasoning") && !modelId.includes("non-reasoning"));
-
-  if (isReasoningModel) {
-    const gatewayModelId = modelId.replace(THINKING_SUFFIX_REGEX, "");
-
-    return wrapLanguageModel({
-      model: gateway.languageModel(gatewayModelId),
-      middleware: extractReasoningMiddleware({ tagName: "thinking" }),
+export function getLanguageModel(modelId: string): ChatGoogleGenerativeAI {
+  if (isTestEnvironment) {
+    return new ChatGoogleGenerativeAI({
+      model: "gemini-2.0-flash",
+      apiKey: "test-key",
     });
   }
-
-  return gateway.languageModel(modelId);
+  return new ChatGoogleGenerativeAI({
+    model: modelId,
+    apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY!,
+  });
 }
 
-export function getTitleModel() {
-  if (isTestEnvironment && myProvider) {
-    return myProvider.languageModel("title-model");
+export function getTitleModel(): ChatGoogleGenerativeAI {
+  if (isTestEnvironment) {
+    return new ChatGoogleGenerativeAI({ model: "gemini-2.0-flash", apiKey: "test-key" });
   }
-  return gateway.languageModel("google/gemini-2.5-flash-lite");
+  return new ChatGoogleGenerativeAI({
+    model: "gemini-2.0-flash",
+    apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY!,
+  });
 }
 
-export function getArtifactModel() {
-  if (isTestEnvironment && myProvider) {
-    return myProvider.languageModel("artifact-model");
+export function getArtifactModel(): ChatGoogleGenerativeAI {
+  if (isTestEnvironment) {
+    return new ChatGoogleGenerativeAI({ model: "gemini-2.0-flash", apiKey: "test-key" });
   }
-  return gateway.languageModel("anthropic/claude-haiku-4.5");
+  return new ChatGoogleGenerativeAI({
+    model: "gemini-2.0-flash",
+    apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY!,
+  });
 }

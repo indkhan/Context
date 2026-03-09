@@ -1,31 +1,30 @@
-import { tool, type UIMessageStreamWriter } from "ai";
+import { DynamicStructuredTool } from "@langchain/core/tools";
 import type { Session } from "next-auth";
 import { z } from "zod";
 import { documentHandlersByArtifactKind } from "@/lib/artifacts/server";
 import { getDocumentById } from "@/lib/db/queries";
-import type { ChatMessage } from "@/lib/types";
+import type { DataStreamWriter } from "@/lib/ai/stream";
 
 type UpdateDocumentProps = {
   session: Session;
-  dataStream: UIMessageStreamWriter<ChatMessage>;
+  dataStream: DataStreamWriter;
 };
 
 export const updateDocument = ({ session, dataStream }: UpdateDocumentProps) =>
-  tool({
+  new DynamicStructuredTool({
+    name: "updateDocument",
     description: "Update a document with the given description.",
-    inputSchema: z.object({
+    schema: z.object({
       id: z.string().describe("The ID of the document to update"),
       description: z
         .string()
         .describe("The description of changes that need to be made"),
     }),
-    execute: async ({ id, description }) => {
+    func: async ({ id, description }) => {
       const document = await getDocumentById({ id });
 
       if (!document) {
-        return {
-          error: "Document not found",
-        };
+        return JSON.stringify({ error: "Document not found" });
       }
 
       dataStream.write({
@@ -52,11 +51,11 @@ export const updateDocument = ({ session, dataStream }: UpdateDocumentProps) =>
 
       dataStream.write({ type: "data-finish", data: null, transient: true });
 
-      return {
+      return JSON.stringify({
         id,
         title: document.title,
         kind: document.kind,
         content: "The document has been updated successfully.",
-      };
+      });
     },
   });

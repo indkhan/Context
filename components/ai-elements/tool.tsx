@@ -1,6 +1,16 @@
 "use client";
 
-import type { ToolUIPart } from "ai";
+type ToolUIPart = {
+  state: "input-streaming" | "input-available" | "approval-requested" | "approval-responded" | "output-available" | "output-error" | "output-denied";
+  type: string;
+  toolCallId?: string;
+  toolName?: string;
+  args?: Record<string, any>;
+  input?: any;
+  output?: any;
+  errorText?: string;
+  result?: any;
+};
 import {
   CheckCircleIcon,
   ChevronDownIcon,

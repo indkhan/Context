@@ -1,6 +1,13 @@
 "use client";
 
-import type { ToolUIPart } from "ai";
+type ToolUIPart = {
+  state: "call" | "result" | "partial-call" | "approval-requested" | "approval-responded" | "output-denied" | "input-streaming" | "input-available" | "output-available" | "output-error";
+  type: string;
+  toolCallId: string;
+  toolName: string;
+  args: Record<string, any>;
+  result?: any;
+};
 import {
   type ComponentProps,
   createContext,

@@ -1,5 +1,5 @@
 "use client";
-import type { UseChatHelpers } from "@ai-sdk/react";
+import type { UseChatReturn } from "@/lib/types";
 import { useState } from "react";
 import type { Vote } from "@/lib/db/schema";
 import type { ChatMessage } from "@/lib/types";
@@ -34,13 +34,13 @@ const PurePreviewMessage = ({
   isReadonly,
   requiresScrollPadding: _requiresScrollPadding,
 }: {
-  addToolApprovalResponse: UseChatHelpers<ChatMessage>["addToolApprovalResponse"];
+  addToolApprovalResponse: UseChatReturn["addToolApprovalResponse"];
   chatId: string;
   message: ChatMessage;
   vote: Vote | undefined;
   isLoading: boolean;
-  setMessages: UseChatHelpers<ChatMessage>["setMessages"];
-  regenerate: UseChatHelpers<ChatMessage>["regenerate"];
+  setMessages: UseChatReturn["setMessages"];
+  regenerate: UseChatReturn["regenerate"];
   isReadonly: boolean;
   requiresScrollPadding: boolean;
 }) => {
@@ -94,11 +94,11 @@ const PurePreviewMessage = ({
               {attachmentsFromMessage.map((attachment) => (
                 <PreviewAttachment
                   attachment={{
-                    name: attachment.filename ?? "file",
-                    contentType: attachment.mediaType,
-                    url: attachment.url,
+                    name: (attachment as any).filename ?? (attachment as any).name ?? "file",
+                    contentType: (attachment as any).mediaType ?? (attachment as any).mimeType ?? "",
+                    url: (attachment as any).url ?? "",
                   }}
-                  key={attachment.url}
+                  key={(attachment as any).url ?? (attachment as any).name}
                 />
               ))}
             </div>

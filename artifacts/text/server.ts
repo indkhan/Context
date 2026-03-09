@@ -1,4 +1,4 @@
-import { smoothStream, streamText } from "ai";
+import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { updateDocumentPrompt } from "@/lib/ai/prompts";
 import { getArtifactModel } from "@/lib/ai/providers";
 import { createDocumentHandler } from "@/lib/artifacts/server";
@@ -7,23 +7,17 @@ export const textDocumentHandler = createDocumentHandler<"text">({
   kind: "text",
   onCreateDocument: async ({ title, dataStream }) => {
     let draftContent = "";
+    const model = getArtifactModel();
 
-    const { fullStream } = streamText({
-      model: getArtifactModel(),
-      system:
-        "Write about the given topic. Markdown is supported. Use headings wherever appropriate.",
-      experimental_transform: smoothStream({ chunking: "word" }),
-      prompt: title,
-    });
+    const stream = await model.stream([
+      new SystemMessage("Write about the given topic. Markdown is supported. Use headings wherever appropriate."),
+      new HumanMessage(title),
+    ]);
 
-    for await (const delta of fullStream) {
-      const { type } = delta;
-
-      if (type === "text-delta") {
-        const { text } = delta;
-
+    for await (const chunk of stream) {
+      const text = typeof chunk.content === "string" ? chunk.content : "";
+      if (text) {
         draftContent += text;
-
         dataStream.write({
           type: "data-textDelta",
           data: text,
@@ -36,30 +30,17 @@ export const textDocumentHandler = createDocumentHandler<"text">({
   },
   onUpdateDocument: async ({ document, description, dataStream }) => {
     let draftContent = "";
+    const model = getArtifactModel();
 
-    const { fullStream } = streamText({
-      model: getArtifactModel(),
-      system: updateDocumentPrompt(document.content, "text"),
-      experimental_transform: smoothStream({ chunking: "word" }),
-      prompt: description,
-      providerOptions: {
-        openai: {
-          prediction: {
-            type: "content",
-            content: document.content,
-          },
-        },
-      },
-    });
+    const stream = await model.stream([
+      new SystemMessage(updateDocumentPrompt(document.content, "text")),
+      new HumanMessage(description),
+    ]);
 
-    for await (const delta of fullStream) {
-      const { type } = delta;
-
-      if (type === "text-delta") {
-        const { text } = delta;
-
+    for await (const chunk of stream) {
+      const text = typeof chunk.content === "string" ? chunk.content : "";
+      if (text) {
         draftContent += text;
-
         dataStream.write({
           type: "data-textDelta",
           data: text,

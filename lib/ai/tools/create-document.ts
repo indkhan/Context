@@ -1,27 +1,28 @@
-import { tool, type UIMessageStreamWriter } from "ai";
+import { DynamicStructuredTool } from "@langchain/core/tools";
 import type { Session } from "next-auth";
 import { z } from "zod";
 import {
   artifactKinds,
   documentHandlersByArtifactKind,
 } from "@/lib/artifacts/server";
-import type { ChatMessage } from "@/lib/types";
+import type { DataStreamWriter } from "@/lib/ai/stream";
 import { generateUUID } from "@/lib/utils";
 
 type CreateDocumentProps = {
   session: Session;
-  dataStream: UIMessageStreamWriter<ChatMessage>;
+  dataStream: DataStreamWriter;
 };
 
 export const createDocument = ({ session, dataStream }: CreateDocumentProps) =>
-  tool({
+  new DynamicStructuredTool({
+    name: "createDocument",
     description:
       "Create a document for a writing or content creation activities. This tool will call other functions that will generate the contents of the document based on the title and kind.",
-    inputSchema: z.object({
+    schema: z.object({
       title: z.string(),
       kind: z.enum(artifactKinds),
     }),
-    execute: async ({ title, kind }) => {
+    func: async ({ title, kind }) => {
       const id = generateUUID();
 
       dataStream.write({
@@ -66,11 +67,11 @@ export const createDocument = ({ session, dataStream }: CreateDocumentProps) =>
 
       dataStream.write({ type: "data-finish", data: null, transient: true });
 
-      return {
+      return JSON.stringify({
         id,
         title,
         kind,
         content: "A document was created and is now visible to the user.",
-      };
+      });
     },
   });

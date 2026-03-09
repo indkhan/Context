@@ -1,6 +1,6 @@
 "use server";
 
-import { generateText, type UIMessage } from "ai";
+import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { cookies } from "next/headers";
 import type { VisibilityType } from "@/components/visibility-selector";
 import { titlePrompt } from "@/lib/ai/prompts";
@@ -11,6 +11,7 @@ import {
   updateChatVisibilityById,
 } from "@/lib/db/queries";
 import { getTextFromMessage } from "@/lib/utils";
+import type { ChatMessage } from "@/lib/types";
 
 export async function saveChatModelAsCookie(model: string) {
   const cookieStore = await cookies();
@@ -20,14 +21,16 @@ export async function saveChatModelAsCookie(model: string) {
 export async function generateTitleFromUserMessage({
   message,
 }: {
-  message: UIMessage;
+  message: ChatMessage;
 }) {
-  const { text } = await generateText({
-    model: getTitleModel(),
-    system: titlePrompt,
-    prompt: getTextFromMessage(message),
-  });
-  return text
+  const model = getTitleModel();
+  const text = getTextFromMessage(message);
+  const response = await model.invoke([
+    new SystemMessage(titlePrompt),
+    new HumanMessage(text),
+  ]);
+  const content = typeof response.content === "string" ? response.content : "";
+  return content
     .replace(/^[#*"\s]+/, "")
     .replace(/["]+$/, "")
     .trim();

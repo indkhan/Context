@@ -1,4 +1,4 @@
-import { tool } from "ai";
+import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
 
 async function geocodeCity(
@@ -29,10 +29,11 @@ async function geocodeCity(
   }
 }
 
-export const getWeather = tool({
+export const getWeatherTool = new DynamicStructuredTool({
+  name: "getWeather",
   description:
     "Get the current weather at a location. You can provide either coordinates or a city name.",
-  inputSchema: z.object({
+  schema: z.object({
     latitude: z.number().optional(),
     longitude: z.number().optional(),
     city: z
@@ -40,17 +41,16 @@ export const getWeather = tool({
       .describe("City name (e.g., 'San Francisco', 'New York', 'London')")
       .optional(),
   }),
-  needsApproval: true,
-  execute: async (input) => {
+  func: async (input) => {
     let latitude: number;
     let longitude: number;
 
     if (input.city) {
       const coords = await geocodeCity(input.city);
       if (!coords) {
-        return {
+        return JSON.stringify({
           error: `Could not find coordinates for "${input.city}". Please check the city name.`,
-        };
+        });
       }
       latitude = coords.latitude;
       longitude = coords.longitude;
@@ -58,10 +58,10 @@ export const getWeather = tool({
       latitude = input.latitude;
       longitude = input.longitude;
     } else {
-      return {
+      return JSON.stringify({
         error:
           "Please provide either a city name or both latitude and longitude coordinates.",
-      };
+      });
     }
 
     const response = await fetch(
@@ -70,10 +70,13 @@ export const getWeather = tool({
 
     const weatherData = await response.json();
 
-    if ("city" in input) {
+    if (input.city) {
       weatherData.cityName = input.city;
     }
 
-    return weatherData;
+    return JSON.stringify(weatherData);
   },
 });
+
+// Legacy export for type compatibility
+export const getWeather = getWeatherTool;

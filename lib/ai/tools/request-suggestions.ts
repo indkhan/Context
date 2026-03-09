@@ -1,95 +1,84 @@
-import { Output, streamText, tool, type UIMessageStreamWriter } from "ai";
+import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
+import { DynamicStructuredTool } from "@langchain/core/tools";
+import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import type { Session } from "next-auth";
 import { z } from "zod";
 import { getDocumentById, saveSuggestions } from "@/lib/db/queries";
 import type { Suggestion } from "@/lib/db/schema";
-import type { ChatMessage } from "@/lib/types";
+import type { DataStreamWriter } from "@/lib/ai/stream";
 import { generateUUID } from "@/lib/utils";
-import { getArtifactModel } from "../providers";
 
 type RequestSuggestionsProps = {
   session: Session;
-  dataStream: UIMessageStreamWriter<ChatMessage>;
+  dataStream: DataStreamWriter;
 };
 
 export const requestSuggestions = ({
   session,
   dataStream,
 }: RequestSuggestionsProps) =>
-  tool({
+  new DynamicStructuredTool({
+    name: "requestSuggestions",
     description:
       "Request writing suggestions for an existing document artifact. Only use this when the user explicitly asks to improve or get suggestions for a document they have already created. Never use for general questions.",
-    inputSchema: z.object({
+    schema: z.object({
       documentId: z
         .string()
         .describe(
           "The UUID of an existing document artifact that was previously created with createDocument"
         ),
     }),
-    execute: async ({ documentId }) => {
+    func: async ({ documentId }) => {
       const document = await getDocumentById({ id: documentId });
 
       if (!document || !document.content) {
-        return {
-          error: "Document not found",
-        };
+        return JSON.stringify({ error: "Document not found" });
       }
+
+      const model = new ChatGoogleGenerativeAI({
+        model: "gemini-2.0-flash",
+        apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY!,
+      });
+
+      const suggestionSchema = z.object({
+        suggestions: z.array(z.object({
+          originalSentence: z.string(),
+          suggestedSentence: z.string(),
+          description: z.string(),
+        })),
+      });
+
+      const structuredModel = model.withStructuredOutput(suggestionSchema);
+
+      const result = await structuredModel.invoke([
+        new SystemMessage("You are a writing assistant. Given a piece of writing, offer up to 5 suggestions to improve it. Each suggestion should contain full sentences."),
+        new HumanMessage(document.content),
+      ]);
 
       const suggestions: Omit<
         Suggestion,
         "userId" | "createdAt" | "documentCreatedAt"
       >[] = [];
 
-      const { partialOutputStream } = streamText({
-        model: getArtifactModel(),
-        system:
-          "You are a help writing assistant. Given a piece of writing, please offer suggestions to improve the piece of writing and describe the change. It is very important for the edits to contain full sentences instead of just words. Max 5 suggestions.",
-        prompt: document.content,
-        output: Output.array({
-          element: z.object({
-            originalSentence: z.string().describe("The original sentence"),
-            suggestedSentence: z.string().describe("The suggested sentence"),
-            description: z
-              .string()
-              .describe("The description of the suggestion"),
-          }),
-        }),
-      });
+      for (const s of result.suggestions) {
+        if (!s.originalSentence || !s.suggestedSentence || !s.description) continue;
 
-      let processedCount = 0;
-      for await (const partialOutput of partialOutputStream) {
-        if (!partialOutput) {
-          continue;
-        }
+        const suggestion = {
+          originalText: s.originalSentence,
+          suggestedText: s.suggestedSentence,
+          description: s.description,
+          id: generateUUID(),
+          documentId,
+          isResolved: false,
+        };
 
-        for (let i = processedCount; i < partialOutput.length; i++) {
-          const element = partialOutput[i];
-          if (
-            !element?.originalSentence ||
-            !element?.suggestedSentence ||
-            !element?.description
-          ) {
-            continue;
-          }
+        dataStream.write({
+          type: "data-suggestion",
+          data: suggestion as Suggestion,
+          transient: true,
+        });
 
-          const suggestion = {
-            originalText: element.originalSentence,
-            suggestedText: element.suggestedSentence,
-            description: element.description,
-            id: generateUUID(),
-            documentId,
-            isResolved: false,
-          };
-
-          dataStream.write({
-            type: "data-suggestion",
-            data: suggestion as Suggestion,
-            transient: true,
-          });
-
-          suggestions.push(suggestion);
-          processedCount++;
-        }
+        suggestions.push(suggestion);
       }
 
       if (session.user?.id) {
@@ -105,11 +94,11 @@ export const requestSuggestions = ({
         });
       }
 
-      return {
+      return JSON.stringify({
         id: documentId,
         title: document.title,
         kind: document.kind,
         message: "Suggestions have been added to the document",
-      };
+      });
     },
   });
